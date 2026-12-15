@@ -13,6 +13,8 @@
   const fullscreenBtn = document.getElementById('mv-fullscreen');
   const resetBtn = document.getElementById('mv-reset');
   const sourceLink = document.getElementById('mv-source');
+  const skipBtn = document.getElementById('mv-skip');
+  const skipLabel = document.getElementById('mv-skip-label');
   const resizeHandle = document.getElementById('mv-resize-handle');
   const container = document.getElementById('mv-player-container');
   const titleEl = document.getElementById('mv-title');
@@ -55,6 +57,8 @@
   let currentRootAudio = null;
   let currentDubLabel = '';
   let dubChoices = [];
+  let currentSections = [];
+  let activeSkipSection = null;
 
   let libraryToken = '';
   let library = { items: [] };
@@ -140,6 +144,7 @@
   /* ---------------- Player ---------------- */
 
   function teardownVideo() {
+    hideSkipButton();
     if (hls) {
       hls.destroy();
       hls = null;
@@ -215,6 +220,72 @@
     }
   }
 
+  /* ---------------- Skip markers ---------------- */
+
+  const SKIP_LABELS = {
+    repeat: 'Skip recap',
+    screen: 'Skip intro',
+    titer: 'Skip credits'
+  };
+
+  function normalizeSections(sections) {
+    if (!Array.isArray(sections)) return [];
+    return sections
+      .filter((s) => s && typeof s === 'object' && s.skip === true)
+      .map((s) => ({
+        start: Number(s.start),
+        end: Number(s.end),
+        type: String(s.type || ''),
+        title: String(s.title || '')
+      }))
+      .filter((s) => Number.isFinite(s.start) && Number.isFinite(s.end) && s.end > s.start)
+      .sort((a, b) => a.start - b.start);
+  }
+
+  function skipLabelFor(section) {
+    if (section && section.title) return section.title;
+    return (section && SKIP_LABELS[section.type]) || 'Skip';
+  }
+
+  function setSkipSection(section) {
+    activeSkipSection = section || null;
+    if (!skipBtn) return;
+    if (!activeSkipSection) {
+      skipBtn.classList.add('hidden');
+      return;
+    }
+    const label = skipLabelFor(activeSkipSection);
+    if (skipLabel) skipLabel.textContent = label;
+    skipBtn.setAttribute('aria-label', label);
+    skipBtn.classList.remove('hidden');
+  }
+
+  function hideSkipButton() {
+    setSkipSection(null);
+  }
+
+  function updateSkipButton() {
+    if (!currentSections || !currentSections.length || !currentStream) {
+      hideSkipButton();
+      return;
+    }
+    const t = Number(video.currentTime) || 0;
+    const found = currentSections.find((s) => t >= s.start - 0.1 && t < s.end - 0.15);
+    setSkipSection(found || null);
+  }
+
+  if (skipBtn) {
+    skipBtn.addEventListener('click', () => {
+      const sec = activeSkipSection;
+      if (!sec) return;
+      let target = sec.end;
+      const d = Number(video.duration);
+      if (Number.isFinite(d) && d > 0) target = Math.min(target, d - 0.1);
+      try { video.currentTime = Math.max(0, target); } catch (e) {}
+      hideSkipButton();
+    });
+  }
+
   /* ---------------- Episode / season switcher ---------------- */
 
   function normalizeAudio(audio) {
@@ -239,10 +310,10 @@
     return null;
   }
 
-  function parseSeasonsFromHtml(html) {
-    const marker = html.indexOf('seasons:');
-    if (marker < 0) return null;
-    const start = html.indexOf('[', marker);
+  function extractJsonArrayAfter(html, marker) {
+    const at = html.indexOf(marker);
+    if (at < 0) return null;
+    const start = html.indexOf('[', at + marker.length);
     if (start < 0) return null;
     let depth = 0, inStr = false, esc = false, end = -1;
     for (let k = start; k < html.length; k++) {
@@ -261,8 +332,16 @@
       }
     }
     if (end < 0) return null;
-    let arr;
-    try { arr = JSON.parse(html.slice(start, end + 1)); } catch (e) { return null; }
+    try { return JSON.parse(html.slice(start, end + 1)); } catch (e) { return null; }
+  }
+
+  function parsePageSections(html) {
+    const arr = extractJsonArrayAfter(html, 'sections:');
+    return normalizeSections(arr);
+  }
+
+  function parseSeasonsFromHtml(html) {
+    const arr = extractJsonArrayAfter(html, 'seasons:');
     if (!Array.isArray(arr)) return null;
 
     const seasons = arr.map((se) => {
@@ -277,7 +356,8 @@
             title: ep.title || '',
             hls: ep.hls,
             duration: Number(ep.duration) || 0,
-            audio: normalizeAudio(ep.audio)
+            audio: normalizeAudio(ep.audio),
+            sections: normalizeSections(ep.sections)
           }))
       };
     }).filter((se) => se.season !== '' && se.episodes.length);
@@ -301,10 +381,11 @@
         const html = await r.text();
         const audio = parsePageAudio(html);
         const seasons = parseSeasonsFromHtml(html);
-        if (seasons) return { seasons, stream: '', audio };
+        const sections = parsePageSections(html);
+        if (seasons) return { seasons, stream: '', audio, sections };
         const m = html.match(/hls\s*:\s*["']([^"']+\.m3u8[^"']*)["']/i)
           || html.match(/["']((?:https?:)?\\?\/\\?\/[^"']+\.m3u8[^"']*)["']/i);
-        if (m) return { seasons: null, stream: m[1].replace(/\\\//g, '/'), audio };
+        if (m) return { seasons: null, stream: m[1].replace(/\\\//g, '/'), audio, sections };
       }
     } catch (e) {
       /* fall through to the server-side extractor */
@@ -313,10 +394,10 @@
     try {
       const res = await fetch('/api/movies?stream=' + encodeURIComponent(playerUrl));
       const data = await res.json();
-      if (data.stream) return { seasons: null, stream: data.stream };
+      if (data.stream) return { seasons: null, stream: data.stream, audio: null, sections: [] };
     } catch (e) {}
 
-    return { seasons: null, stream: '', audio: null };
+    return { seasons: null, stream: '', audio: null, sections: [] };
   }
 
   function findSeason(num) {
@@ -480,6 +561,7 @@
     currentSeason = String(seasonObj.season);
     currentEpisode = ep;
     currentAudio = ep.audio || currentRootAudio || null;
+    currentSections = ep.sections || [];
     seasonSelect.value = currentSeason;
     fillEpisodeSelect(seasonObj, ep.episode);
     episodeSelect.value = String(ep.episode);
@@ -533,6 +615,8 @@
     currentRootAudio = null;
     currentDubLabel = resume.dub || '';
     dubChoices = [];
+    currentSections = [];
+    hideSkipButton();
     seasonSelect.innerHTML = '';
     episodeSelect.innerHTML = '';
     epTitleEl.textContent = '';
@@ -600,6 +684,7 @@
         '<div class="yv-placeholder-icon">&#127916;</div><p>Buffering ' + escapeHtml(data.title || item.title) + '…</p>';
 
       currentAudio = media.audio || null;
+      currentSections = media.sections || [];
       playStream(media.stream, resume.time || 0);
       syncLibrary(true);
     } catch (e) {
@@ -1096,12 +1181,19 @@
     lastProgressSync = now;
     syncLibrary(false);
   });
+  video.addEventListener('timeupdate', updateSkipButton);
+  video.addEventListener('seeked', updateSkipButton);
+  video.addEventListener('loadedmetadata', updateSkipButton);
+  video.addEventListener('loadeddata', updateSkipButton);
+  video.addEventListener('play', updateSkipButton);
   video.addEventListener('pause', () => {
     if (currentStream) syncLibrary(true);
   });
   video.addEventListener('ended', () => {
+    hideSkipButton();
     syncLibrary(true);
   });
+  video.addEventListener('emptied', hideSkipButton);
   window.addEventListener('pagehide', () => {
     if (!libraryToken || !currentMovie || !currentData) return;
     syncLibrary(false);
