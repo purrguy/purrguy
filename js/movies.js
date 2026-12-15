@@ -20,8 +20,13 @@
 
   /* Episode / season switcher */
   const episodesEl = document.getElementById('mv-episodes');
+  const seasonField = document.getElementById('mv-season-field');
+  const episodeField = document.getElementById('mv-episode-field');
   const seasonSelect = document.getElementById('mv-season');
   const episodeSelect = document.getElementById('mv-episode');
+  const dubField = document.getElementById('mv-dub-field');
+  const dubSelect = document.getElementById('mv-dub');
+  const epNavEl = document.getElementById('mv-ep-nav');
   const prevEpBtn = document.getElementById('mv-prev-ep');
   const nextEpBtn = document.getElementById('mv-next-ep');
   const epTitleEl = document.getElementById('mv-ep-title');
@@ -46,6 +51,10 @@
   let currentSeason = null;
   let currentEpisode = null;
   let pendingResume = 0;
+  let currentAudio = null;
+  let currentRootAudio = null;
+  let currentDubLabel = '';
+  let dubChoices = [];
 
   let libraryToken = '';
   let library = { items: [] };
@@ -154,6 +163,7 @@
     teardownVideo();
     currentStream = url;
     pendingResume = Math.max(0, Number(startAt) || 0);
+    resetDubOptions();
 
     let ready = false;
     const applyResume = () => {
@@ -177,7 +187,13 @@
 
     if (window.Hls && window.Hls.isSupported()) {
       hls = new window.Hls({ maxBufferLength: 30, enableWorker: true });
-      hls.on(window.Hls.Events.MANIFEST_PARSED, onReady);
+      hls.on(window.Hls.Events.MANIFEST_PARSED, () => {
+        buildDubOptions();
+        onReady();
+      });
+      if (window.Hls.Events.AUDIO_TRACKS_UPDATED) {
+        hls.on(window.Hls.Events.AUDIO_TRACKS_UPDATED, buildDubOptions);
+      }
       hls.on(window.Hls.Events.ERROR, (_, data) => {
         if (!data || !data.fatal) return;
         if (data.type === window.Hls.ErrorTypes.NETWORK_ERROR) {
@@ -200,6 +216,28 @@
   }
 
   /* ---------------- Episode / season switcher ---------------- */
+
+  function normalizeAudio(audio) {
+    if (!audio || typeof audio !== 'object') return null;
+    const names = Array.isArray(audio.names)
+      ? audio.names.map((x) => String(x == null ? '' : x)) : [];
+    const order = Array.isArray(audio.order)
+      ? audio.order.map((x) => { const n = Number(x); return Number.isFinite(n) ? n : 0; }) : [];
+    if (!names.length && !order.length) return null;
+    return { names, order };
+  }
+
+  function parsePageAudio(html) {
+    const re = /audio\s*:\s*(\{[^{}]*"names"\s*:\s*\[[^\]]*\][^{}]*\})/g;
+    let m;
+    while ((m = re.exec(html))) {
+      try {
+        const a = normalizeAudio(JSON.parse(m[1]));
+        if (a && a.names.length) return a;
+      } catch (e) {}
+    }
+    return null;
+  }
 
   function parseSeasonsFromHtml(html) {
     const marker = html.indexOf('seasons:');
@@ -238,7 +276,8 @@
             episode: String(ep.episode != null ? ep.episode : ''),
             title: ep.title || '',
             hls: ep.hls,
-            duration: Number(ep.duration) || 0
+            duration: Number(ep.duration) || 0,
+            audio: normalizeAudio(ep.audio)
           }))
       };
     }).filter((se) => se.season !== '' && se.episodes.length);
@@ -260,11 +299,12 @@
       });
       if (r.ok) {
         const html = await r.text();
+        const audio = parsePageAudio(html);
         const seasons = parseSeasonsFromHtml(html);
-        if (seasons) return { seasons, stream: '' };
+        if (seasons) return { seasons, stream: '', audio };
         const m = html.match(/hls\s*:\s*["']([^"']+\.m3u8[^"']*)["']/i)
           || html.match(/["']((?:https?:)?\\?\/\\?\/[^"']+\.m3u8[^"']*)["']/i);
-        if (m) return { seasons: null, stream: m[1].replace(/\\\//g, '/') };
+        if (m) return { seasons: null, stream: m[1].replace(/\\\//g, '/'), audio };
       }
     } catch (e) {
       /* fall through to the server-side extractor */
@@ -276,7 +316,7 @@
       if (data.stream) return { seasons: null, stream: data.stream };
     } catch (e) {}
 
-    return { seasons: null, stream: '' };
+    return { seasons: null, stream: '', audio: null };
   }
 
   function findSeason(num) {
@@ -312,6 +352,75 @@
     episodeSelect.value = String(selectedEp);
   }
 
+  function resetDubOptions() {
+    dubChoices = [];
+    if (dubSelect) dubSelect.innerHTML = '';
+    if (dubField) dubField.classList.add('hidden');
+    if (episodesEl && !(currentSeasons && currentSeasons.length)) {
+      episodesEl.classList.add('hidden');
+    }
+  }
+
+  function setEpisodesVisibility() {
+    const hasSeasons = !!(currentSeasons && currentSeasons.length);
+    const hasDubs = !!(dubChoices && dubChoices.length > 1);
+    if (seasonField) seasonField.classList.toggle('hidden', !hasSeasons);
+    if (episodeField) episodeField.classList.toggle('hidden', !hasSeasons);
+    if (epNavEl) epNavEl.classList.toggle('hidden', !hasSeasons);
+    if (dubField) dubField.classList.toggle('hidden', !hasDubs);
+    if (episodesEl) episodesEl.classList.toggle('hidden', !(hasSeasons || hasDubs));
+  }
+
+  function buildDubOptions() {
+    if (!hls || !hls.audioTracks || !dubSelect) return;
+    const tracks = Array.prototype.slice.call(hls.audioTracks);
+    if (!tracks.length) {
+      resetDubOptions();
+      setEpisodesVisibility();
+      return;
+    }
+    const names = currentAudio && Array.isArray(currentAudio.names) ? currentAudio.names : [];
+    const order = currentAudio && Array.isArray(currentAudio.order) ? currentAudio.order : [];
+    const useNames = names.length === tracks.length;
+    const entries = tracks.map((tr, s) => {
+      const label = useNames && names[s] ? String(names[s]) : (tr.name || ('Track ' + (s + 1)));
+      const pos = order.length === tracks.length ? Number(order[s]) : s;
+      return { original: s, pos: Number.isFinite(pos) ? pos : s, label };
+    });
+    entries.sort((a, b) => a.pos - b.pos || a.original - b.original);
+    dubChoices = entries;
+
+    const prevLabel = currentDubLabel;
+    let chosen = prevLabel
+      ? entries.find((e) => e.label.toLowerCase() === prevLabel.toLowerCase())
+      : null;
+    if (!chosen) chosen = entries.find((e) => e.original === 0) || entries[0];
+
+    dubSelect.innerHTML = '';
+    entries.forEach((e) => {
+      const opt = document.createElement('option');
+      opt.value = String(e.original);
+      opt.textContent = e.label;
+      dubSelect.appendChild(opt);
+    });
+    dubSelect.value = String(chosen.original);
+    currentDubLabel = chosen.label;
+    if (hls && hls.audioTrack !== chosen.original) {
+      try { hls.audioTrack = chosen.original; } catch (err) {}
+    }
+    setEpisodesVisibility();
+    if (chosen.label !== prevLabel) syncLibrary(false);
+  }
+
+  dubSelect.addEventListener('change', () => {
+    const idx = parseInt(dubSelect.value, 10);
+    if (isNaN(idx) || !hls) return;
+    try { hls.audioTrack = idx; } catch (e) {}
+    const opt = dubSelect.options[dubSelect.selectedIndex];
+    currentDubLabel = opt ? opt.textContent : '';
+    syncLibrary(true);
+  });
+
   function findAdjacentEpisode(dir) {
     if (!currentSeasons) return null;
     const flat = [];
@@ -331,10 +440,10 @@
     currentSeasons = seasons;
     currentEpisode = null;
     if (!seasons || !seasons.length) {
-      episodesEl.classList.add('hidden');
       seasonSelect.innerHTML = '';
       episodeSelect.innerHTML = '';
       epTitleEl.textContent = '';
+      setEpisodesVisibility();
       return null;
     }
     fillSeasonSelect();
@@ -352,8 +461,8 @@
     currentEpisode = ep;
     seasonSelect.value = currentSeason;
     fillEpisodeSelect(seasonObj, ep.episode);
-    episodesEl.classList.remove('hidden');
     updateEpisodeNavButtons();
+    setEpisodesVisibility();
     return ep;
   }
 
@@ -370,11 +479,12 @@
     if (currentStream && currentData && currentEpisode) syncLibrary(false);
     currentSeason = String(seasonObj.season);
     currentEpisode = ep;
+    currentAudio = ep.audio || currentRootAudio || null;
     seasonSelect.value = currentSeason;
     fillEpisodeSelect(seasonObj, ep.episode);
     episodeSelect.value = String(ep.episode);
-    episodesEl.classList.remove('hidden');
     updateEpisodeNavButtons();
+    setEpisodesVisibility();
 
     const mins = ep.duration ? Math.round(ep.duration / 60) : 0;
     epTitleEl.textContent = (ep.title || ('Season ' + currentSeason + ' · Episode ' + ep.episode))
@@ -419,10 +529,14 @@
     currentSeason = null;
     currentEpisode = null;
     pendingResume = 0;
-    episodesEl.classList.add('hidden');
+    currentAudio = null;
+    currentRootAudio = null;
+    currentDubLabel = resume.dub || '';
+    dubChoices = [];
     seasonSelect.innerHTML = '';
     episodeSelect.innerHTML = '';
     epTitleEl.textContent = '';
+    resetDubOptions();
 
     document.querySelectorAll('.mv-item').forEach((n) => n.classList.remove('active'));
     if (el) el.classList.add('active');
@@ -445,6 +559,7 @@
       currentData = data;
 
       const media = await loadPlayerMedia(data.player);
+      currentRootAudio = media.audio || null;
       if (media.seasons && media.seasons.length) {
         titleEl.textContent = data.title || item.title;
         if (data.poster) video.poster = '/api/img?u=' + encodeURIComponent(data.poster);
@@ -484,6 +599,7 @@
       placeholder.innerHTML =
         '<div class="yv-placeholder-icon">&#127916;</div><p>Buffering ' + escapeHtml(data.title || item.title) + '…</p>';
 
+      currentAudio = media.audio || null;
       playStream(media.stream, resume.time || 0);
       syncLibrary(true);
     } catch (e) {
@@ -747,11 +863,13 @@
     if (it.kind === 'series') {
       const wc = Object.keys(it.watchedEpisodes || {}).length;
       return 'Season ' + (it.season || '?') + ' · Episode ' + (it.episode || '?')
-        + (wc ? ' · ' + wc + ' watched' : '');
+        + (wc ? ' · ' + wc + ' watched' : '')
+        + (it.dub ? ' · ' + it.dub : '');
     }
-    if (it.watched) return 'Watched' + (it.year ? ' · ' + it.year : '');
+    const dub = it.dub ? ' · ' + it.dub : '';
+    if (it.watched) return 'Watched' + (it.year ? ' · ' + it.year : '') + dub;
     const pct = it.duration > 0 ? Math.min(100, Math.round((it.time / it.duration) * 100)) : 0;
-    return (pct > 0 ? pct + '% watched' : 'Movie') + (it.year ? ' · ' + it.year : '');
+    return (pct > 0 ? pct + '% watched' : 'Movie') + (it.year ? ' · ' + it.year : '') + dub;
   }
 
   function libRender() {
@@ -846,6 +964,7 @@
         ? Object.keys(watchedEpisodes).length > 0
         : (video.ended || (d > 0 && t >= d * 0.9)),
       watchedEpisodes,
+      dub: currentDubLabel || '',
       updatedAt: Date.now()
     };
     if (idx >= 0) library.items.splice(idx, 1);
@@ -941,7 +1060,8 @@
     selectMovie(item, null, {
       season: it.kind === 'series' ? it.season : null,
       episode: it.kind === 'series' ? it.episode : null,
-      time: Number(it.time) || 0
+      time: Number(it.time) || 0,
+      dub: it.dub || ''
     });
     if (isPhone()) container.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }

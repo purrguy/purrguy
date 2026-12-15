@@ -169,6 +169,7 @@
   text-transform: none;
   cursor: pointer;
 }
+.mv-ep-field.dub select { min-width: 190px; max-width: 280px; }
 .mv-ep-field select:focus { outline: 2px solid var(--ink); outline-offset: -1px; border-color: var(--ink); }
 .mv-ep-nav { display: flex; gap: 8px; margin-left: auto; }
 .mv-ep-nav .btn.small { padding: 8px 12px; }

@@ -22,7 +22,7 @@
 
   <link rel="stylesheet" href="/css/style.css?v=20261215a">
   <link rel="stylesheet" href="/css/youtube-view.css?v=20261215a">
-  <link rel="stylesheet" href="/css/movies.css?v=20261215a">
+  <link rel="stylesheet" href="/css/movies.css?v=20261215b">
 </head>
 <body id="top">
 
@@ -44,7 +44,7 @@
       <h1>Find it. Press play.</h1>
       <p class="yv-sub">
         Search any movie. If the exact one isn't there, you'll get the closest matches instead.
-        The player resizes on desktop, and fullscreen flips it on your phone &mdash; drag it, pause it, close it.
+        Pick your season, episode and dub. The player resizes on desktop, and fullscreen flips it on your phone &mdash; drag it, pause it, close it.
       </p>
     </header>
 
@@ -109,13 +109,16 @@
 
         <div id="mv-episodes" class="mv-episodes hidden">
           <div class="mv-ep-controls">
-            <label class="mv-ep-field">Season
+            <label class="mv-ep-field" id="mv-season-field">Season
               <select id="mv-season"></select>
             </label>
-            <label class="mv-ep-field">Episode
+            <label class="mv-ep-field" id="mv-episode-field">Episode
               <select id="mv-episode"></select>
             </label>
-            <div class="mv-ep-nav">
+            <label class="mv-ep-field dub" id="mv-dub-field">Dub / Audio
+              <select id="mv-dub" aria-label="Dub or audio track"></select>
+            </label>
+            <div class="mv-ep-nav" id="mv-ep-nav">
               <button id="mv-prev-ep" class="btn btn-ghost small" type="button">Prev</button>
               <button id="mv-next-ep" class="btn btn-ghost small" type="button">Next</button>
             </div>
@@ -137,6 +140,6 @@
   </main>
 
   <script src="https://cdn.jsdelivr.net/npm/hls.js@1/dist/hls.min.js"></script>
-  <script src="/js/movies.js?v=20261215a"></script>
+  <script src="/js/movies.js?v=20261215b"></script>
 </body>
 </html>

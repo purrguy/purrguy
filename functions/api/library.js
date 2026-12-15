@@ -60,6 +60,7 @@ function normalizeLibrary(input) {
       duration: num(raw.duration),
       watched: raw.watched === true,
       watchedEpisodes,
+      dub: str(raw.dub, 120),
       updatedAt: num(raw.updatedAt) || Date.now()
     });
   }
