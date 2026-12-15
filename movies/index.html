@@ -20,9 +20,9 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&family=Space+Mono:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
 
-  <link rel="stylesheet" href="/css/style.css?v=20261107h">
-  <link rel="stylesheet" href="/css/youtube-view.css?v=20261107h">
-  <link rel="stylesheet" href="/css/movies.css?v=20261107h">
+  <link rel="stylesheet" href="/css/style.css?v=20261215a">
+  <link rel="stylesheet" href="/css/youtube-view.css?v=20261215a">
+  <link rel="stylesheet" href="/css/movies.css?v=20261215a">
 </head>
 <body id="top">
 
@@ -53,11 +53,30 @@
         <div class="card">
           <h3>Search movies</h3>
           <div class="input-group">
-            <input type="text" id="mv-search" placeholder="e.g. Matrix, Dune, 2012&hellip;" autocomplete="off">
+            <input type="text" id="mv-search" placeholder="e.g. Matrix, Dexter, Dune&hellip;" autocomplete="off">
             <button id="mv-search-btn" class="btn btn-primary small" type="button">Search</button>
           </div>
           <div id="mv-note" class="mv-note" role="status"></div>
           <div id="mv-results" class="yv-results mv-results"></div>
+        </div>
+
+        <div class="card mv-library-card">
+          <h3>My library</h3>
+          <p class="mv-lib-hint">Save your watch session under a 6-digit code and load it on any device.</p>
+          <div id="mv-lib-code-row" class="mv-lib-code-row hidden">
+            <span class="mv-lib-code-label">Library code</span>
+            <span id="mv-lib-code" class="mv-lib-code">------</span>
+            <button id="mv-lib-copy" class="btn btn-ghost small" type="button">Copy</button>
+          </div>
+          <div class="mv-lib-actions">
+            <button id="mv-lib-create" class="btn btn-primary small" type="button">Create library</button>
+            <div class="mv-lib-load-row">
+              <input id="mv-lib-load-input" type="text" inputmode="numeric" maxlength="6" placeholder="Load 6-digit code" autocomplete="off" aria-label="Library code">
+              <button id="mv-lib-load-btn" class="btn btn-ghost small" type="button">Load</button>
+            </div>
+          </div>
+          <div id="mv-lib-note" class="mv-lib-note" role="status"></div>
+          <div id="mv-lib-items" class="mv-lib-items"></div>
         </div>
       </aside>
 
@@ -88,6 +107,22 @@
           <span id="mv-meta" class="mv-meta"></span>
         </div>
 
+        <div id="mv-episodes" class="mv-episodes hidden">
+          <div class="mv-ep-controls">
+            <label class="mv-ep-field">Season
+              <select id="mv-season"></select>
+            </label>
+            <label class="mv-ep-field">Episode
+              <select id="mv-episode"></select>
+            </label>
+            <div class="mv-ep-nav">
+              <button id="mv-prev-ep" class="btn btn-ghost small" type="button">Prev</button>
+              <button id="mv-next-ep" class="btn btn-ghost small" type="button">Next</button>
+            </div>
+          </div>
+          <div id="mv-ep-title" class="mv-ep-title"></div>
+        </div>
+
         <div class="yv-actions">
           <button id="mv-fullscreen" class="btn btn-primary" type="button">Fullscreen</button>
           <button id="mv-reset" class="btn btn-ghost" type="button">Reset size</button>
@@ -102,6 +137,6 @@
   </main>
 
   <script src="https://cdn.jsdelivr.net/npm/hls.js@1/dist/hls.min.js"></script>
-  <script src="/js/movies.js?v=20261107i"></script>
+  <script src="/js/movies.js?v=20261215a"></script>
 </body>
 </html>

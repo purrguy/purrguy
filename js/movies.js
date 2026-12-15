@@ -18,10 +18,41 @@
   const titleEl = document.getElementById('mv-title');
   const metaEl = document.getElementById('mv-meta');
 
+  /* Episode / season switcher */
+  const episodesEl = document.getElementById('mv-episodes');
+  const seasonSelect = document.getElementById('mv-season');
+  const episodeSelect = document.getElementById('mv-episode');
+  const prevEpBtn = document.getElementById('mv-prev-ep');
+  const nextEpBtn = document.getElementById('mv-next-ep');
+  const epTitleEl = document.getElementById('mv-ep-title');
+
+  /* Library */
+  const libCodeRow = document.getElementById('mv-lib-code-row');
+  const libCodeEl = document.getElementById('mv-lib-code');
+  const libCopyBtn = document.getElementById('mv-lib-copy');
+  const libCreateBtn = document.getElementById('mv-lib-create');
+  const libLoadInput = document.getElementById('mv-lib-load-input');
+  const libLoadBtn = document.getElementById('mv-lib-load-btn');
+  const libNote = document.getElementById('mv-lib-note');
+  const libItemsEl = document.getElementById('mv-lib-items');
+  const LIB_TOKEN_KEY = 'purrguy.movieLibrary.token';
+
   let currentMovie = null;
+  let currentData = null;
   let currentPlayerPage = '';
   let currentStream = '';
   let hls = null;
+  let currentSeasons = null;
+  let currentSeason = null;
+  let currentEpisode = null;
+  let pendingResume = 0;
+
+  let libraryToken = '';
+  let library = { items: [] };
+  let libSaveTimer = null;
+  let libSaving = false;
+  let libDirty = false;
+  let lastProgressSync = 0;
 
   const isPhone = () =>
     window.matchMedia('(max-width: 820px)').matches ||
@@ -106,6 +137,7 @@
     }
     currentStream = '';
     try { video.pause(); } catch (e) {}
+    try { video.currentTime = 0; } catch (e) {}
     video.removeAttribute('src');
     try { video.load(); } catch (e) {}
   }
@@ -118,11 +150,21 @@
     videoBox.classList.add('hidden');
   }
 
-  function playStream(url) {
+  function playStream(url, startAt) {
     teardownVideo();
     currentStream = url;
+    pendingResume = Math.max(0, Number(startAt) || 0);
 
     let ready = false;
+    const applyResume = () => {
+      if (pendingResume > 1) {
+        let target = pendingResume;
+        const d = video.duration;
+        if (Number.isFinite(d) && d > 0 && target > d - 2) target = Math.max(0, d - 2);
+        try { video.currentTime = target; } catch (e) {}
+        pendingResume = 0;
+      }
+    };
     const onReady = () => {
       if (ready) return;
       ready = true;
@@ -130,7 +172,8 @@
       video.play().catch(() => { /* autoplay may need a tap — the controls are right there */ });
     };
 
-    video.addEventListener('loadedmetadata', onReady);
+    video.addEventListener('loadedmetadata', applyResume, { once: true });
+    video.addEventListener('loadedmetadata', onReady, { once: true });
 
     if (window.Hls && window.Hls.isSupported()) {
       hls = new window.Hls({ maxBufferLength: 30, enableWorker: true });
@@ -156,10 +199,59 @@
     }
   }
 
+  /* ---------------- Episode / season switcher ---------------- */
+
+  function parseSeasonsFromHtml(html) {
+    const marker = html.indexOf('seasons:');
+    if (marker < 0) return null;
+    const start = html.indexOf('[', marker);
+    if (start < 0) return null;
+    let depth = 0, inStr = false, esc = false, end = -1;
+    for (let k = start; k < html.length; k++) {
+      const c = html[k];
+      if (inStr) {
+        if (esc) esc = false;
+        else if (c === '\\') esc = true;
+        else if (c === '"') inStr = false;
+      } else {
+        if (c === '"') inStr = true;
+        else if (c === '[') depth++;
+        else if (c === ']') {
+          depth--;
+          if (depth === 0) { end = k; break; }
+        }
+      }
+    }
+    if (end < 0) return null;
+    let arr;
+    try { arr = JSON.parse(html.slice(start, end + 1)); } catch (e) { return null; }
+    if (!Array.isArray(arr)) return null;
+
+    const seasons = arr.map((se) => {
+      const eps = se && Array.isArray(se.episodes) ? se.episodes : [];
+      return {
+        season: String(se && se.season != null ? se.season : ''),
+        blocked: !!(se && se.blocked),
+        episodes: eps
+          .filter((ep) => ep && typeof ep === 'object' && ep.hls)
+          .map((ep) => ({
+            episode: String(ep.episode != null ? ep.episode : ''),
+            title: ep.title || '',
+            hls: ep.hls,
+            duration: Number(ep.duration) || 0
+          }))
+      };
+    }).filter((se) => se.season !== '' && se.episodes.length);
+
+    seasons.sort((a, b) => Number(a.season) - Number(b.season));
+    seasons.forEach((se) => se.episodes.sort((a, b) => Number(a.episode) - Number(b.episode)));
+    return seasons.length ? seasons : null;
+  }
+
   /* The embedding player refuses requests that carry a Cloudflare Worker header
-     (HTTP 422), but it does allow cross-origin reads from purrguy.me. So pull the
+     (HTTP 422), but it does allow cross-origin reads from purrguy.me. Pull the
      player page straight from the browser; fall back to the server extractor. */
-  async function resolveStream(playerUrl) {
+  async function loadPlayerMedia(playerUrl) {
     try {
       const r = await fetch(playerUrl, {
         cache: 'no-store',
@@ -168,9 +260,11 @@
       });
       if (r.ok) {
         const html = await r.text();
+        const seasons = parseSeasonsFromHtml(html);
+        if (seasons) return { seasons, stream: '' };
         const m = html.match(/hls\s*:\s*["']([^"']+\.m3u8[^"']*)["']/i)
           || html.match(/["']((?:https?:)?\\?\/\\?\/[^"']+\.m3u8[^"']*)["']/i);
-        if (m) return m[1].replace(/\\\//g, '/');
+        if (m) return { seasons: null, stream: m[1].replace(/\\\//g, '/') };
       }
     } catch (e) {
       /* fall through to the server-side extractor */
@@ -179,18 +273,160 @@
     try {
       const res = await fetch('/api/movies?stream=' + encodeURIComponent(playerUrl));
       const data = await res.json();
-      if (data.stream) return data.stream;
+      if (data.stream) return { seasons: null, stream: data.stream };
     } catch (e) {}
 
-    return '';
+    return { seasons: null, stream: '' };
   }
 
-  async function selectMovie(item, el) {
+  function findSeason(num) {
+    if (!currentSeasons) return null;
+    return currentSeasons.find((se) => String(se.season) === String(num)) || null;
+  }
+
+  function findEpisode(seasonObj, epNum) {
+    if (!seasonObj) return null;
+    return seasonObj.episodes.find((ep) => String(ep.episode) === String(epNum)) || null;
+  }
+
+  function fillSeasonSelect() {
+    seasonSelect.innerHTML = '';
+    currentSeasons.forEach((se) => {
+      const opt = document.createElement('option');
+      opt.value = String(se.season);
+      opt.textContent = 'Season ' + se.season + ' (' + se.episodes.length + ' episodes)';
+      seasonSelect.appendChild(opt);
+    });
+  }
+
+  function fillEpisodeSelect(seasonObj, selectedEp) {
+    episodeSelect.innerHTML = '';
+    if (!seasonObj) return;
+    seasonObj.episodes.forEach((ep) => {
+      const opt = document.createElement('option');
+      opt.value = String(ep.episode);
+      const mins = ep.duration ? Math.round(ep.duration / 60) : 0;
+      opt.textContent = 'Episode ' + ep.episode + (mins ? ' (' + mins + ' min)' : '');
+      episodeSelect.appendChild(opt);
+    });
+    episodeSelect.value = String(selectedEp);
+  }
+
+  function findAdjacentEpisode(dir) {
+    if (!currentSeasons) return null;
+    const flat = [];
+    currentSeasons.forEach((se) => se.episodes.forEach((ep) => flat.push({ season: se, ep })));
+    const idx = flat.findIndex((x) => String(x.season.season) === String(currentSeason)
+      && currentEpisode && String(x.ep.episode) === String(currentEpisode.episode));
+    if (idx < 0) return null;
+    return flat[idx + dir] || null;
+  }
+
+  function updateEpisodeNavButtons() {
+    prevEpBtn.disabled = !findAdjacentEpisode(-1);
+    nextEpBtn.disabled = !findAdjacentEpisode(1);
+  }
+
+  function setupEpisodes(seasons, resume) {
+    currentSeasons = seasons;
+    currentEpisode = null;
+    if (!seasons || !seasons.length) {
+      episodesEl.classList.add('hidden');
+      seasonSelect.innerHTML = '';
+      episodeSelect.innerHTML = '';
+      epTitleEl.textContent = '';
+      return null;
+    }
+    fillSeasonSelect();
+    let seasonObj = null, ep = null;
+    if (resume && resume.season != null && resume.episode != null) {
+      seasonObj = findSeason(resume.season);
+      if (seasonObj) ep = findEpisode(seasonObj, resume.episode);
+    }
+    if (!seasonObj) {
+      seasonObj = seasons[0];
+      ep = seasonObj.episodes[0];
+    }
+    if (!ep) ep = seasonObj.episodes[0];
+    currentSeason = String(seasonObj.season);
+    currentEpisode = ep;
+    seasonSelect.value = currentSeason;
+    fillEpisodeSelect(seasonObj, ep.episode);
+    episodesEl.classList.remove('hidden');
+    updateEpisodeNavButtons();
+    return ep;
+  }
+
+  function playEpisode(seasonNumber, episodeNumber, opts) {
+    opts = opts || {};
+    if (!currentSeasons) return;
+    const seasonObj = findSeason(seasonNumber) || currentSeasons[0];
+    if (!seasonObj) return;
+    const ep = findEpisode(seasonObj, episodeNumber) || seasonObj.episodes[0];
+    if (!ep || !ep.hls) {
+      showPlaybackError('This episode has no playable stream.');
+      return;
+    }
+    if (currentStream && currentData && currentEpisode) syncLibrary(false);
+    currentSeason = String(seasonObj.season);
+    currentEpisode = ep;
+    seasonSelect.value = currentSeason;
+    fillEpisodeSelect(seasonObj, ep.episode);
+    episodeSelect.value = String(ep.episode);
+    episodesEl.classList.remove('hidden');
+    updateEpisodeNavButtons();
+
+    const mins = ep.duration ? Math.round(ep.duration / 60) : 0;
+    epTitleEl.textContent = (ep.title || ('Season ' + currentSeason + ' · Episode ' + ep.episode))
+      + (mins ? ' · ' + mins + ' min' : '');
+    titleEl.textContent = (currentData && currentData.title) || (currentMovie && currentMovie.title) || 'Series';
+    metaEl.textContent = 'Season ' + currentSeason + ' · Episode ' + ep.episode;
+    closeFS();
+    placeholder.classList.remove('hidden');
+    placeholder.innerHTML =
+      '<div class="yv-placeholder-icon">&#127916;</div><p>Buffering ' + escapeHtml(ep.title || ('Episode ' + ep.episode)) + '…</p>';
+    videoBox.classList.remove('hidden');
+    playStream(ep.hls, opts.startTime || 0);
+    syncLibrary(true);
+  }
+
+  seasonSelect.addEventListener('change', () => {
+    if (!currentSeasons) return;
+    const seasonObj = findSeason(seasonSelect.value) || currentSeasons[0];
+    if (!seasonObj) return;
+    const ep = findEpisode(seasonObj, episodeSelect.value) || seasonObj.episodes[0];
+    playEpisode(seasonObj.season, ep.episode, { startTime: 0 });
+  });
+  episodeSelect.addEventListener('change', () => {
+    if (!currentSeasons) return;
+    playEpisode(seasonSelect.value, episodeSelect.value, { startTime: 0 });
+  });
+  prevEpBtn.addEventListener('click', () => {
+    const prev = findAdjacentEpisode(-1);
+    if (prev) playEpisode(prev.season.season, prev.ep.episode, { startTime: 0 });
+  });
+  nextEpBtn.addEventListener('click', () => {
+    const next = findAdjacentEpisode(1);
+    if (next) playEpisode(next.season.season, next.ep.episode, { startTime: 0 });
+  });
+
+  async function selectMovie(item, el, resume) {
+    resume = resume || {};
     currentMovie = item;
+    currentData = null;
     currentPlayerPage = item.url;
+    currentSeasons = null;
+    currentSeason = null;
+    currentEpisode = null;
+    pendingResume = 0;
+    episodesEl.classList.add('hidden');
+    seasonSelect.innerHTML = '';
+    episodeSelect.innerHTML = '';
+    epTitleEl.textContent = '';
 
     document.querySelectorAll('.mv-item').forEach((n) => n.classList.remove('active'));
     if (el) el.classList.add('active');
+    libRender();
 
     closeFS();
     teardownVideo();
@@ -206,9 +442,29 @@
       const res = await fetch('/api/movies?url=' + encodeURIComponent(item.url));
       const data = await res.json();
       if (!data.player) throw new Error(data.error || 'No player found for this movie');
+      currentData = data;
 
-      const stream = await resolveStream(data.player);
-      if (!stream) throw new Error('No video stream found for this movie');
+      const media = await loadPlayerMedia(data.player);
+      if (media.seasons && media.seasons.length) {
+        titleEl.textContent = data.title || item.title;
+        if (data.poster) video.poster = '/api/img?u=' + encodeURIComponent(data.poster);
+        currentPlayerPage = data.source || item.url;
+        sourceLink.href = currentPlayerPage;
+        sourceLink.style.display = 'inline-flex';
+        videoBox.classList.remove('hidden');
+        if (!isPhone()) {
+          videoBox.style.width = '720px';
+          videoBox.style.height = '405px';
+        }
+        const ep = setupEpisodes(media.seasons, {
+          season: resume.season,
+          episode: resume.episode
+        });
+        playEpisode(currentSeason, ep.episode, { startTime: resume.time || 0 });
+        return;
+      }
+
+      if (!media.stream) throw new Error('No video stream found for this movie');
 
       titleEl.textContent = data.title || item.title;
       if (data.description) metaEl.textContent = data.description;
@@ -228,7 +484,8 @@
       placeholder.innerHTML =
         '<div class="yv-placeholder-icon">&#127916;</div><p>Buffering ' + escapeHtml(data.title || item.title) + '…</p>';
 
-      playStream(stream);
+      playStream(media.stream, resume.time || 0);
+      syncLibrary(true);
     } catch (e) {
       showPlaybackError(e.message);
     }
@@ -453,12 +710,295 @@
     videoBox.style.height = isPhone() ? '' : '405px';
   });
 
+  /* ---------------- Movie library ---------------- */
+
+  function libSetNote(msg) {
+    if (libNote) libNote.textContent = msg || '';
+  }
+
+  function readStoredLibraryToken() {
+    try {
+      const t = (localStorage.getItem(LIB_TOKEN_KEY) || '').trim();
+      return /^\d{6}$/.test(t) ? t : '';
+    } catch (e) { return ''; }
+  }
+
+  function storeLibraryToken(token) {
+    try {
+      if (token) localStorage.setItem(LIB_TOKEN_KEY, token);
+      else localStorage.removeItem(LIB_TOKEN_KEY);
+    } catch (e) {}
+  }
+
+  async function libraryJson(url, opts) {
+    const res = await fetch(url, opts);
+    let data = {};
+    try { data = await res.json(); } catch (e) {}
+    if (!res.ok) {
+      const err = new Error(data.error || ('http-' + res.status));
+      err.code = data.error || '';
+      err.status = res.status;
+      throw err;
+    }
+    return data;
+  }
+
+  function librarySubText(it) {
+    if (it.kind === 'series') {
+      const wc = Object.keys(it.watchedEpisodes || {}).length;
+      return 'Season ' + (it.season || '?') + ' · Episode ' + (it.episode || '?')
+        + (wc ? ' · ' + wc + ' watched' : '');
+    }
+    if (it.watched) return 'Watched' + (it.year ? ' · ' + it.year : '');
+    const pct = it.duration > 0 ? Math.min(100, Math.round((it.time / it.duration) * 100)) : 0;
+    return (pct > 0 ? pct + '% watched' : 'Movie') + (it.year ? ' · ' + it.year : '');
+  }
+
+  function libRender() {
+    const has = !!libraryToken;
+    libCodeRow.classList.toggle('hidden', !has);
+    if (has) libCodeEl.textContent = libraryToken;
+    libCreateBtn.textContent = has ? 'New library' : 'Create library';
+    if (!has) {
+      libItemsEl.innerHTML = '';
+      return;
+    }
+    const items = (library.items || []).slice().sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+    if (!items.length) {
+      libItemsEl.innerHTML = '<div class="mv-lib-empty">Nothing saved yet. Start watching to add movies and episodes here.</div>';
+      return;
+    }
+    libItemsEl.innerHTML = items.map((it) => {
+      const posterSrc = it.poster ? '/api/img?u=' + encodeURIComponent(it.poster) : '';
+      const poster = posterSrc
+        ? '<img class="mv-lib-poster" loading="lazy" src="' + escapeHtml(posterSrc) + '" alt="" onerror="this.style.visibility=\'hidden\'">'
+        : '<span class="mv-lib-poster">&#127916;</span>';
+      const active = currentMovie && currentMovie.url === it.url ? ' active' : '';
+      const key = encodeURIComponent(it.key);
+      return '<div class="mv-lib-item' + active + '">' +
+        '<button type="button" class="mv-lib-open" data-lib-open="' + key + '">' + poster +
+          '<span class="mv-lib-info"><span class="mv-lib-name">' + escapeHtml(it.title || 'Untitled') + '</span>' +
+          '<span class="mv-lib-sub">' + escapeHtml(librarySubText(it)) + '</span></span></button>' +
+        '<button type="button" class="mv-lib-remove" data-lib-remove="' + key + '" aria-label="Remove from library" title="Remove from library">&times;</button></div>';
+    }).join('');
+  }
+
+  function scheduleLibrarySave() {
+    if (!libraryToken) return;
+    clearTimeout(libSaveTimer);
+    libSaveTimer = setTimeout(saveLibrary, 1000);
+  }
+
+  async function saveLibrary() {
+    if (!libraryToken) return;
+    if (libSaving) { libDirty = true; return; }
+    libSaving = true;
+    libDirty = false;
+    const token = libraryToken;
+    try {
+      await libraryJson('/api/library', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token, library: { items: library.items } }),
+        keepalive: true
+      });
+    } catch (e) {
+      if (e.status === 404) libSetNote('That library code no longer exists.');
+      else libSetNote('Could not save the library right now.');
+    } finally {
+      libSaving = false;
+      if (libDirty) { libDirty = false; saveLibrary(); }
+    }
+  }
+
+  function syncLibrary(render) {
+    if (!libraryToken || !currentMovie || !currentData) return;
+    const key = currentMovie.url || currentData.source || '';
+    if (!key) return;
+    const isSeries = !!(currentSeasons && currentSeasons.length && currentEpisode);
+    const rawTime = Number(video.currentTime) || 0;
+    const t = (rawTime === 0 && pendingResume > 1) ? pendingResume : rawTime;
+    const d = Number.isFinite(video.duration) && video.duration > 0
+      ? video.duration
+      : (currentEpisode && currentEpisode.duration ? currentEpisode.duration : 0);
+    const idx = library.items.findIndex((x) => x.key === key);
+    const existing = idx >= 0 ? library.items[idx] : null;
+    const watchedEpisodes = Object.assign({}, (existing && existing.watchedEpisodes) || {});
+    if (isSeries) {
+      const epKey = String(currentSeason) + ':' + String(currentEpisode.episode);
+      if (video.ended || (d > 0 && t >= d * 0.9)) watchedEpisodes[epKey] = true;
+    }
+    const entry = {
+      key,
+      url: key,
+      title: currentData.title || currentMovie.title || (existing && existing.title) || '',
+      poster: currentData.poster || currentMovie.poster || (existing && existing.poster) || '',
+      year: currentMovie.year || (existing && existing.year) || '',
+      genre: currentMovie.genre || (existing && existing.genre) || '',
+      quality: currentMovie.quality || (existing && existing.quality) || '',
+      kind: isSeries ? 'series' : 'movie',
+      season: isSeries ? currentSeason : '',
+      episode: isSeries ? String(currentEpisode.episode) : '',
+      episodeTitle: isSeries ? (currentEpisode.title || '') : (currentData.title || currentMovie.title || ''),
+      time: t,
+      duration: d,
+      watched: isSeries
+        ? Object.keys(watchedEpisodes).length > 0
+        : (video.ended || (d > 0 && t >= d * 0.9)),
+      watchedEpisodes,
+      updatedAt: Date.now()
+    };
+    if (idx >= 0) library.items.splice(idx, 1);
+    library.items.unshift(entry);
+    if (library.items.length > 200) library.items.length = 200;
+    library.items.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+    if (render) libRender();
+    scheduleLibrarySave();
+  }
+
+  async function createLibrary() {
+    if (libraryToken && !window.confirm('Create a new library? This browser will switch to the new 6-digit code.')) return;
+    libCreateBtn.disabled = true;
+    libSetNote('Creating library…');
+    try {
+      const data = await libraryJson('/api/library', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{}'
+      });
+      if (!data.token || !/^\d{6}$/.test(data.token)) throw new Error('bad-token');
+      libraryToken = data.token;
+      storeLibraryToken(libraryToken);
+      library = data.library || { items: [] };
+      libSetNote('Library created — use this code on any device.');
+      libRender();
+      if (currentMovie && currentData) syncLibrary(true);
+    } catch (e) {
+      libSetNote('Could not create a library. Try again.');
+    } finally {
+      libCreateBtn.disabled = false;
+    }
+  }
+
+  async function loadLibrary(code, quiet) {
+    code = String(code || '').trim();
+    if (!/^\d{6}$/.test(code)) {
+      libSetNote('Enter a 6-digit library code.');
+      return false;
+    }
+    libLoadBtn.disabled = true;
+    if (!quiet) libSetNote('Loading library…');
+    try {
+      const data = await libraryJson('/api/library?token=' + encodeURIComponent(code), { cache: 'no-store' });
+      libraryToken = code;
+      storeLibraryToken(code);
+      library = data.library || { items: [] };
+      libLoadInput.value = '';
+      libSetNote(quiet ? '' : 'Library loaded.');
+      libRender();
+      if (currentMovie && currentData) syncLibrary(true);
+      return true;
+    } catch (e) {
+      if (e.status === 404) {
+        if (quiet) {
+          libraryToken = '';
+          storeLibraryToken('');
+          library = { items: [] };
+          libRender();
+          libSetNote('Saved library code was not found — create a new library.');
+        } else {
+          libSetNote('No library found for that code.');
+        }
+      } else {
+        libSetNote('Could not load the library right now.');
+      }
+      return false;
+    } finally {
+      libLoadBtn.disabled = false;
+    }
+  }
+
+  function removeLibraryItem(key) {
+    const it = library.items.find((x) => x.key === key);
+    if (!it) return;
+    if (!window.confirm('Remove "' + (it.title || 'this title') + '" from your library?')) return;
+    library.items = library.items.filter((x) => x.key !== key);
+    libRender();
+    scheduleLibrarySave();
+  }
+
+  function openLibraryItem(key) {
+    const it = library.items.find((x) => x.key === key);
+    if (!it) return;
+    const item = {
+      url: it.url || it.key,
+      title: it.title || 'Movie',
+      poster: it.poster || '',
+      year: it.year || '',
+      genre: it.genre || '',
+      quality: it.quality || ''
+    };
+    selectMovie(item, null, {
+      season: it.kind === 'series' ? it.season : null,
+      episode: it.kind === 'series' ? it.episode : null,
+      time: Number(it.time) || 0
+    });
+    if (isPhone()) container.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  libCreateBtn.addEventListener('click', createLibrary);
+  libLoadBtn.addEventListener('click', () => loadLibrary(libLoadInput.value));
+  libLoadInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') loadLibrary(libLoadInput.value);
+  });
+  libCopyBtn.addEventListener('click', async () => {
+    if (!libraryToken) return;
+    try {
+      await navigator.clipboard.writeText(libraryToken);
+      libSetNote('Code copied.');
+    } catch (e) {
+      libSetNote('Could not copy — select the code manually.');
+    }
+  });
+  libItemsEl.addEventListener('click', (e) => {
+    const rm = e.target.closest('[data-lib-remove]');
+    if (rm) {
+      removeLibraryItem(decodeURIComponent(rm.getAttribute('data-lib-remove')));
+      return;
+    }
+    const open = e.target.closest('[data-lib-open]');
+    if (open) openLibraryItem(decodeURIComponent(open.getAttribute('data-lib-open')));
+  });
+
+  video.addEventListener('timeupdate', () => {
+    const now = Date.now();
+    if (now - lastProgressSync < 5000) return;
+    lastProgressSync = now;
+    syncLibrary(false);
+  });
+  video.addEventListener('pause', () => {
+    if (currentStream) syncLibrary(true);
+  });
+  video.addEventListener('ended', () => {
+    syncLibrary(true);
+  });
+  window.addEventListener('pagehide', () => {
+    if (!libraryToken || !currentMovie || !currentData) return;
+    syncLibrary(false);
+    clearTimeout(libSaveTimer);
+    saveLibrary();
+  });
+
   /* ---------------- Init ---------------- */
 
   searchBtn.addEventListener('click', doSearch);
   searchInput.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') doSearch();
   });
+
+  libraryToken = readStoredLibraryToken();
+  libRender();
+  if (libraryToken) loadLibrary(libraryToken, true);
 
   setPlayIcon();
   searchInput.value = 'Matrix';
