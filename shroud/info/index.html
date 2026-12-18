@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#ffffff">
+
+  <title>Shroud — project info | purrguy</title>
+  <meta name="description" content="Offline-first metadata sanitizer for photos and videos. Strips EXIF, GPS and hidden metadata without recompressing a single pixel.">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="https://purrguy.me/shroud/info">
+
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="purrguy">
+  <meta property="og:title" content="Shroud — project info">
+  <meta property="og:description" content="Offline-first metadata sanitizer for photos and videos. Strips EXIF, GPS and hidden metadata without recompressing a single pixel.">
+  <meta property="og:url" content="https://purrguy.me/shroud/info">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&family=Space+Mono:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="/css/style.css?v=20261218a">
+  <link rel="stylesheet" href="/css/info.css?v=20261218a">
+</head>
+<body id="top">
+
+  <a href="#main" class="skip-link">Skip to content</a>
+
+  <header class="shell-nav">
+    <a class="shell-brand" href="/"><span class="dot"></span>purrguy</a>
+    <nav class="shell-links">
+      <a href="/">Home</a>
+      <a href="/#projects">Projects</a>
+      <a href="https://github.com/purrguy" target="_blank" rel="noopener">GitHub</a>
+    </nav>
+  </header>
+
+  <main id="main">
+    <section class="info-page">
+      <div class="wrap">
+        <a class="info-back" href="/#projects">&larr; All projects</a>
+
+        <div class="info-hero">
+          <span class="eyebrow">TOOL / project info</span>
+          <h1>Shroud</h1>
+          <p class="info-lead">Offline-first metadata sanitizer for photos and videos. Strips EXIF, GPS and hidden metadata without recompressing a single pixel.</p>
+        </div>
+
+        <div class="info-grid">
+          <article class="info-card">
+            <h2>About</h2>
+          <p>Shroud edits container-level metadata and leaves the actual media untouched. JPEG, PNG and WebP get their EXIF, XMP, comments and extra boxes stripped while the image data stays byte-identical. MP4/MOV, MKV/WebM and HEIC/HEIF are handled at the container level too — no proprietary pixel decode, no recompression.</p>
+          <p>Every change is verified before it lands: file SHA-256, decoded pixel hash, dimensions, ICC profile and orientation are checked, then the cleaned file is written atomically over the target. Originals can be backed up by hash and restored later. No network, no telemetry — update checks are opt-in only.</p>
+          <p>It's a Rust workspace with a shared core, a CLI, and a Tauri 2 desktop app. v0.1 ships with the core, CLI and Linux desktop app working; Windows and Android are planned.</p>
+          <h2 class="info-sub">Highlights</h2>
+          <ul class="info-list">
+            <li>No recompression — container-level metadata surgery</li>
+            <li>JPEG, PNG, WebP, HEIC/HEIF, MP4/MOV, MKV/WebM</li>
+            <li>Pixel / stream hash verification before commit</li>
+            <li>Atomic writes, hashed backups, restore + SQLite history</li>
+            <li>Offline-first: no network, no telemetry</li>
+            <li>Rust core + CLI + Tauri 2 desktop app</li>
+          </ul>
+          </article>
+
+          <aside class="info-side">
+            <div class="info-card">
+              <h2>Details</h2>
+              <dl class="info-meta">
+            <div><dt>Type</dt><dd>Tool</dd></div>
+            <div><dt>Status</dt><dd>v0.1 — active</dd></div>
+            <div><dt>Platform</dt><dd>Linux</dd></div>
+            <div><dt>Language</dt><dd>Rust</dd></div>
+              </dl>
+            </div>
+            <div class="info-card">
+              <h2>Links</h2>
+              <div class="info-actions">
+            <a class="btn btn-primary" href="https://github.com/purrguy/shroud" target="_blank" rel="noopener">View on GitHub &rarr;</a>
+              </div>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <p>purrguy.me &middot; hand-built, not AI-generated &middot; <a href="/#projects">Projects</a> &middot; <a href="/private-view">Private View</a> &middot; <a href="/youtube-view">YouTube View</a></p>
+  </footer>
+
+</body>
+</html>

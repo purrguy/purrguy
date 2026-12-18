@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#ffffff">
+
+  <title>Backrooms Video — project info | purrguy</title>
+  <meta name="description" content="A local Linux video player that slowly forgets what it’s playing — warping, blurring and colour-collapsing the picture until it looks like a half-remembered dre">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="https://purrguy.me/backrooms-video/info">
+
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="purrguy">
+  <meta property="og:title" content="Backrooms Video — project info">
+  <meta property="og:description" content="A local Linux video player that slowly forgets what it’s playing — warping, blurring and colour-collapsing the picture until it looks like a half-remembered dre">
+  <meta property="og:url" content="https://purrguy.me/backrooms-video/info">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&family=Space+Mono:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="/css/style.css?v=20261218a">
+  <link rel="stylesheet" href="/css/info.css?v=20261218a">
+</head>
+<body id="top">
+
+  <a href="#main" class="skip-link">Skip to content</a>
+
+  <header class="shell-nav">
+    <a class="shell-brand" href="/"><span class="dot"></span>purrguy</a>
+    <nav class="shell-links">
+      <a href="/">Home</a>
+      <a href="/#projects">Projects</a>
+      <a href="https://github.com/purrguy" target="_blank" rel="noopener">GitHub</a>
+    </nav>
+  </header>
+
+  <main id="main">
+    <section class="info-page">
+      <div class="wrap">
+        <a class="info-back" href="/#projects">&larr; All projects</a>
+
+        <div class="info-hero">
+          <span class="eyebrow">TOOL / project info</span>
+          <h1>Backrooms Video</h1>
+          <p class="info-lead">A local Linux video player that slowly forgets what it&rsquo;s playing &mdash; warping, blurring and colour-collapsing the picture until it looks like a half-remembered dream.</p>
+        </div>
+
+        <div class="info-grid">
+          <article class="info-card">
+            <h2>About</h2>
+          <p>Backrooms Video plays any video ffmpeg can decode and slowly destroys it in real time. On a timer you choose (from 0.25 seconds up to 30 seconds) it warps pixels, shifts colour channels, blurs, collapses the palette and copies text-like patches sideways. Because every tick damages the already-damaged picture, the errors compound until the video looks like something trying to reconstruct itself from memory.</p>
+          <p>There are modes for different kinds of decay &mdash; <strong>rot</strong> (text smudge), <strong>faces</strong> (doubled eyes and mouths), <strong>objects</strong> (copies patches with similar colour arrangements) and <strong>chaos</strong> &mdash; plus sound rot with lowpass, bit reduction, vibrato and echo. A little of the live video is always kept, so it never fully dies.</p>
+          <p>It&rsquo;s a Rust + egui app: no AI, no network, no cloud, no telemetry &mdash; the video never leaves your disk. You can also export the effect offline to a deliberately small H.264/AAC MP4. v0.1 prototype.</p>
+          <h2 class="info-sub">Highlights</h2>
+          <ul class="info-list">
+            <li>Plays anything ffmpeg can decode</li>
+            <li>Forgets on a 0.25s&ndash;30s timer you pick</li>
+            <li>Modes: rot, faces, objects, chaos + sound rot</li>
+            <li>Offline export to a crunchy MP4</li>
+            <li>Native file picker + drag-and-drop</li>
+            <li>No AI, no network, no telemetry</li>
+          </ul>
+          </article>
+
+          <aside class="info-side">
+            <div class="info-card">
+              <h2>Details</h2>
+              <dl class="info-meta">
+            <div><dt>Type</dt><dd>Tool</dd></div>
+            <div><dt>Status</dt><dd>v0.1 prototype</dd></div>
+            <div><dt>Platform</dt><dd>Linux</dd></div>
+            <div><dt>Language</dt><dd>Rust + egui</dd></div>
+              </dl>
+            </div>
+            <div class="info-card">
+              <h2>Links</h2>
+              <div class="info-actions">
+            <a class="btn btn-primary" href="https://github.com/purrguy/backrooms-video" target="_blank" rel="noopener">View on GitHub &rarr;</a>
+              </div>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <p>purrguy.me &middot; hand-built, not AI-generated &middot; <a href="/#projects">Projects</a> &middot; <a href="/private-view">Private View</a> &middot; <a href="/youtube-view">YouTube View</a></p>
+  </footer>
+
+</body>
+</html>

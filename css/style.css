@@ -214,6 +214,29 @@ h1, h2, h3 { letter-spacing: -0.03em; line-height: 1.1; }
 .site-footer a { color: var(--muted); }
 .site-footer a:hover { color: var(--ink); }
 
+/* ---------- Shake + flash (Purrmium) ---------- */
+.not-word {
+  display: inline-block;
+  color: #e00000;
+  font-weight: 800;
+  animation: not-shake 0.16s infinite linear, not-flash 0.5s infinite alternate;
+  will-change: transform, opacity;
+}
+
+@keyframes not-shake {
+  0% { transform: translate(0, 0) rotate(0deg); }
+  20% { transform: translate(-1.5px, 1px) rotate(-3deg); }
+  40% { transform: translate(1.5px, -1px) rotate(2deg); }
+  60% { transform: translate(-1px, -1.5px) rotate(-2deg); }
+  80% { transform: translate(1px, 1.5px) rotate(3deg); }
+  100% { transform: translate(0, 0) rotate(0deg); }
+}
+
+@keyframes not-flash {
+  from { color: #ff1a1a; opacity: 1; text-shadow: 0 0 10px rgba(255, 0, 0, 0.55); }
+  to { color: #8f0000; opacity: 0.35; text-shadow: none; }
+}
+
 /* ---------- Responsive ---------- */
 @media (max-width: 620px) {
   .hide-sm { display: none; }
