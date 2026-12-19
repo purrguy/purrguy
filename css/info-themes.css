@@ -207,3 +207,66 @@ body.theme-ghgen {
   border-radius: 8px;
 }
 .theme-ghgen .btn-ghost:hover { border-color: var(--accent); color: var(--accent); background: var(--surface-2); }
+
+/* ---------- Nightcap Optimized (purrguy.me/roblox/nightcap-optimized/download) ---------- */
+body.theme-nightcap {
+  color-scheme: dark;
+  --bg: #000000;
+  --surface: #0b0b0b;
+  --surface-2: #050505;
+  --ink: #ffffff;
+  --muted: #a6a6a6;
+  --line: #242424;
+  --line-strong: #3b3b3b;
+  --accent: #ffffff;
+  --accent-2: #d8d8d8;
+  --danger: #cccccc;
+  --radius: 10px;
+  --shadow: 0 14px 38px rgba(0, 0, 0, 0.65);
+  --font: 'Outfit', system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --mono: 'Space Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  background:
+    radial-gradient(ellipse 60% 40% at 50% -12%, rgba(255, 255, 255, 0.07), transparent),
+    var(--bg);
+  background-attachment: fixed;
+}
+.theme-nightcap .shell-nav { background: rgba(0, 0, 0, 0.9); border-bottom-color: var(--line); }
+.theme-nightcap .shell-links a.pill { background: var(--accent); color: #000; }
+.theme-nightcap .shell-links a.pill:hover { background: var(--accent-2); color: #000; }
+.theme-nightcap .skip-link { color: #000; }
+.theme-nightcap .eyebrow { color: var(--accent); }
+.theme-nightcap .info-hero h1 { letter-spacing: -0.02em; }
+.theme-nightcap .info-card { background: var(--surface); border-color: var(--line); border-radius: 10px; }
+.theme-nightcap .info-card h2 { color: var(--muted); }
+.theme-nightcap .info-list li::before { color: var(--accent); }
+.theme-nightcap .info-tag { border-color: var(--line-strong); color: var(--muted); }
+.theme-nightcap .info-meta dd { color: var(--ink); }
+.theme-nightcap .btn { border-radius: 8px; }
+.theme-nightcap .btn-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #000;
+  border-radius: 8px;
+}
+.theme-nightcap .btn-primary:hover {
+  background: var(--accent-2);
+  border-color: var(--accent-2);
+  color: #000;
+  box-shadow: 0 8px 26px rgba(255, 255, 255, 0.16);
+}
+.theme-nightcap .btn-ghost {
+  background: transparent;
+  border-color: var(--line-strong);
+  color: var(--ink);
+  border-radius: 8px;
+}
+.theme-nightcap .btn-ghost:hover { border-color: #fff; color: #fff; background: transparent; }
+.theme-nightcap code {
+  font-family: var(--mono);
+  font-size: 0.9em;
+  color: var(--ink);
+  background: #050505;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 1px 5px;
+}
