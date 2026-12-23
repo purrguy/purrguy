@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="purrblox-title">
+  <title id="purrblox-title">Purrblox</title>
+  <defs>
+    <mask id="purrblox-cutout">
+      <rect width="128" height="128" fill="#ffffff"/>
+      <polygon points="53.909,46.071 82.361,53.492 74.721,81.887 46.168,74.539" fill="#000000"/>
+    </mask>
+  </defs>
+  <g mask="url(#purrblox-cutout)">
+    <polygon points="31.262,8.986 120.000,30.952 96.957,119.014 8.000,96.348" fill="#8c8c8c"/>
+    <polygon points="31.262,8.986 120.000,30.952 109.275,71.937 57.020,92.815 20.972,47.631" fill="#595959"/>
+    <polygon points="57.020,92.815 32.534,102.599 73.065,112.926" fill="#c3c3c3"/>
+  </g>
+</svg>
