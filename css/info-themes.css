@@ -236,6 +236,7 @@ body.theme-purrblox {
 .theme-purrblox .skip-link { color: #000; }
 .theme-purrblox .eyebrow { color: var(--accent); }
 .theme-purrblox .info-hero h1 { letter-spacing: -0.02em; }
+.theme-purrblox .info-hero-icon { filter: drop-shadow(0 0 22px rgba(255, 255, 255, 0.14)); }
 .theme-purrblox .info-card { background: var(--surface); border-color: var(--line); border-radius: 10px; }
 .theme-purrblox .info-card h2 { color: var(--muted); }
 .theme-purrblox .info-list li::before { color: var(--accent); }

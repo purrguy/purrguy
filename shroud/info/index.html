@@ -22,6 +22,66 @@
   <link rel="stylesheet" href="/css/style.css?v=20261218b">
   <link rel="stylesheet" href="/css/info.css?v=20261218b">
   <link rel="stylesheet" href="/css/info-themes.css?v=20261218b">
+  <style>
+    /* Shroud "strip the info" erase toggle */
+    .shroud-erase-btn {
+      opacity: 0.16;
+      border-color: transparent;
+      background: transparent;
+      padding: 8px 12px;
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      transition: opacity 0.2s ease, border-color 0.2s ease, color 0.2s ease, background 0.2s ease;
+    }
+    .shroud-erase-btn:hover,
+    .shroud-erase-btn:focus-visible {
+      opacity: 0.9;
+      border-color: var(--line);
+      background: transparent;
+      color: var(--ink);
+    }
+    .erase-word { display: inline-block; white-space: nowrap; }
+    .erase-char {
+      display: inline-block;
+      transition: opacity 0.34s ease, transform 0.5s cubic-bezier(0.2, 0.7, 0.2, 1), filter 0.42s ease;
+      will-change: transform, opacity, filter;
+    }
+    .erased .erase-char {
+      opacity: 0;
+      transform: translate(var(--ex, 0px), var(--ey, 0px)) rotate(var(--er, 0deg)) scale(0.55);
+      filter: blur(7px);
+      transition-delay: var(--ed, 0s);
+    }
+    .strip-target {
+      position: relative;
+      transition: background 0.45s ease, border-color 0.45s ease, box-shadow 0.45s ease;
+    }
+    .strip-target::after {
+      content: "[ stripped ]";
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      font-family: var(--mono);
+      font-size: 11px;
+      letter-spacing: 1.6px;
+      color: var(--muted);
+      opacity: 0;
+      transition: opacity 0.35s ease 0.45s;
+      pointer-events: none;
+    }
+    .strip-target .info-list li::before { transition: opacity 0.3s ease; }
+    .strip-target.erased .info-list li::before { opacity: 0; }
+    .strip-target.erased {
+      background: transparent;
+      border-style: dashed;
+      box-shadow: none;
+    }
+    .strip-target.erased::after { opacity: 0.75; }
+  </style>
 </head>
 <body id="top">
 
@@ -78,6 +138,7 @@
               <h2>Links</h2>
               <div class="info-actions">
             <a class="btn btn-primary" href="https://github.com/purrguy/shroud" target="_blank" rel="noopener">View on GitHub &rarr;</a>
+            <button class="btn btn-ghost shroud-erase-btn" type="button" id="shroud-erase" aria-pressed="false" title="Strip the info — visual only">Erase</button>
               </div>
             </div>
           </aside>
@@ -89,6 +150,62 @@
   <footer class="site-footer">
     <p>purrguy.me &middot; hand-built, not AI-generated &middot; <a href="/#projects">Projects</a> &middot; <a href="/private-view">Private View</a> &middot; <a href="/youtube-view">YouTube View</a></p>
   </footer>
+
+  <script>
+    (function () {
+      var button = document.getElementById('shroud-erase');
+      var lead = document.querySelector('.info-hero .info-lead');
+      var cards = Array.prototype.slice.call(document.querySelectorAll('.info-grid .info-card')).filter(function (card) {
+        return !card.querySelector('.info-actions');
+      });
+      if (!button || (!lead && !cards.length)) return;
+
+      cards.forEach(function (card) { card.classList.add('strip-target'); });
+      var targets = [lead].concat(cards).filter(Boolean);
+
+      function splitText(el) {
+        var walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, null);
+        var nodes = [];
+        while (walker.nextNode()) nodes.push(walker.currentNode);
+        nodes.forEach(function (node) {
+          if (!node.nodeValue || !node.nodeValue.trim()) return;
+          var frag = document.createDocumentFragment();
+          node.nodeValue.split(/(\s+)/).forEach(function (part) {
+            if (!part) return;
+            if (/^\s+$/.test(part)) {
+              frag.appendChild(document.createTextNode(part));
+              return;
+            }
+            var word = document.createElement('span');
+            word.className = 'erase-word';
+            for (var i = 0; i < part.length; i++) {
+              var ch = document.createElement('span');
+              ch.className = 'erase-char';
+              ch.textContent = part[i];
+              ch.style.setProperty('--ed', (Math.random() * 0.45).toFixed(2) + 's');
+              ch.style.setProperty('--ex', (Math.random() * 80 - 40).toFixed(0) + 'px');
+              ch.style.setProperty('--ey', (Math.random() * 90 - 20).toFixed(0) + 'px');
+              ch.style.setProperty('--er', (Math.random() * 90 - 45).toFixed(0) + 'deg');
+              word.appendChild(ch);
+            }
+            frag.appendChild(word);
+          });
+          node.parentNode.replaceChild(frag, node);
+        });
+      }
+
+      targets.forEach(splitText);
+
+      var erased = false;
+      button.addEventListener('click', function () {
+        erased = !erased;
+        document.body.classList.toggle('shroud-erased', erased);
+        targets.forEach(function (el) { el.classList.toggle('erased', erased); });
+        button.textContent = erased ? 'Restore' : 'Erase';
+        button.setAttribute('aria-pressed', erased ? 'true' : 'false');
+      });
+    })();
+  </script>
 
 </body>
 </html>

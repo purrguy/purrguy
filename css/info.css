@@ -35,6 +35,21 @@
 
 .info-tags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
 
+/* project hero with app icon (Purrblox) */
+.info-hero-row { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+.info-hero-icon {
+  width: 76px;
+  height: 76px;
+  flex: 0 0 auto;
+  display: block;
+  filter: drop-shadow(0 6px 18px rgba(0, 0, 0, 0.55));
+}
+.info-hero-row .info-hero-text { flex: 1 1 320px; min-width: 0; }
+.info-hero-row h1 { margin-top: 0; }
+@media (max-width: 640px) {
+  .info-hero-icon { width: 60px; height: 60px; }
+}
+
 .info-tag {
   border: 1px solid var(--line);
   border-radius: 999px;

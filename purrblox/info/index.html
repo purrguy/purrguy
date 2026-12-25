@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#000000">
+
+  <title>Purrblox — project info | purrguy</title>
+  <meta name="description" content="Nightcap-optimized standalone Roblox client for Linux with a pure black-and-white UI, Friends-first Home, live Render Distance slider, fast joins and auto-update.">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="https://purrguy.me/purrblox/info">
+  <link rel="icon" type="image/png" href="/roblox/purrblox/icon.png">
+
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="purrguy">
+  <meta property="og:title" content="Purrblox — project info">
+  <meta property="og:description" content="Nightcap-optimized standalone Roblox client for Linux — black-and-white UI, Friends-first Home, live Render Distance, fast joins and auto-update.">
+  <meta property="og:url" content="https://purrguy.me/purrblox/info">
+  <meta property="og:image" content="https://purrguy.me/roblox/purrblox/icon.png">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&family=Space+Mono:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="/css/style.css?v=20261225a">
+  <link rel="stylesheet" href="/css/info.css?v=20261225a">
+  <link rel="stylesheet" href="/css/info-themes.css?v=20261225a">
+</head>
+<body id="top" class="theme-purrblox">
+
+  <a href="#main" class="skip-link">Skip to content</a>
+
+  <header class="shell-nav">
+    <a class="shell-brand" href="/"><span class="dot"></span>purrguy</a>
+    <nav class="shell-links">
+      <a href="/">Home</a>
+      <a href="/#projects">Projects</a>
+      <a href="https://github.com/purrguy/purrblox" target="_blank" rel="noopener">GitHub</a>
+    </nav>
+  </header>
+
+  <main id="main">
+    <section class="info-page">
+      <div class="wrap">
+        <a class="info-back" href="/#projects">&larr; All projects</a>
+
+        <div class="info-hero">
+          <span class="eyebrow">TOOL / project info</span>
+          <div class="info-hero-row">
+            <img class="info-hero-icon" src="/roblox/purrblox/icon.png" width="76" height="76" alt="Purrblox app icon">
+            <div class="info-hero-text">
+              <h1>Purrblox</h1>
+              <p class="info-lead">Nightcap-optimized standalone Roblox client for Linux &mdash; a drop-in optimized build of Nightcap with gameplay and performance patches, a pure black-and-white UI, and no executor, no injection, no third-party runtime.</p>
+            </div>
+          </div>
+          <div class="info-tags">
+            <span class="info-tag">Linux x86_64</span>
+            <span class="info-tag">v1.2.2</span>
+            <span class="info-tag">Standalone</span>
+            <span class="info-tag">Black &amp; white</span>
+            <span class="info-tag">Auto-update</span>
+          </div>
+        </div>
+
+        <div class="info-grid">
+          <article class="info-card">
+            <h2>About</h2>
+            <p>Purrblox (formerly Nightcap Optimized) is a standalone, drop-in optimized build of Nightcap for Roblox on Linux. It is just Nightcap with performance and gameplay patches plus a monochrome UI &mdash; no executor, no injection, and no third-party runtime.</p>
+            <p>The Home feed is reordered to <strong>Friends recently played &rarr; Continue &rarr; Favourite games</strong>. The top-left FPS readout can be shown or hidden live from Settings and persists, and a 10-step Render Distance slider changes visible draw distance live and independently of Graphics Quality. Joins are faster (with the leave/close crash fix kept), Alt+Tab works while the game is open, and Roblox sign-in / verification challenges complete reliably.</p>
+            <p>The UI is straight black and white: pure black background, neutral gray cards and text, white primary buttons with black text on dark, and a clean white notification circle. A fresh install opens in the dark theme; switching Roblox to its light theme gives the matching palette with black primary buttons and white text. Safe performance defaults include direct Vulkan, no vsync throttle, BC7/BC4/BC5 texture compression, fast texture loading, a throughput worker mode, sleep pump rest and tuned FFlags.</p>
+            <p>The standalone launcher keeps your profile and settings on disk, keeps decompression caches ephemeral in <code>/tmp</code>, bounds the shader cache to 256 MB, and auto-updates from GitHub releases: it checks at most once every 6 hours, verifies SHA-256, swaps the bundle atomically and relaunches. <code>--update</code> updates immediately; <code>--no-update</code> skips the check.</p>
+
+            <h2 class="info-sub">Highlights</h2>
+            <ul class="info-list">
+              <li>Standalone optimized Nightcap build for Roblox on Linux</li>
+              <li>Friends-first Home feed + working Show FPS toggle</li>
+              <li>Live 10-step Render Distance slider, independent of Graphics Quality</li>
+              <li>Faster joins, Alt+Tab fix, Roblox sign-in/verification fix</li>
+              <li>Pure black-and-white UI with matching dark + light palettes</li>
+              <li>Safe Vulkan / texture / FFlag performance defaults</li>
+              <li>Auto-update with SHA-256 verification</li>
+              <li>No executor, no injection, no third-party runtime</li>
+            </ul>
+          </article>
+
+          <aside class="info-side">
+            <div class="info-card">
+              <h2>Details</h2>
+              <dl class="info-meta">
+                <div><dt>Type</dt><dd>Roblox client</dd></div>
+                <div><dt>Version</dt><dd>v1.2.2</dd></div>
+                <div><dt>Platform</dt><dd>Linux x86_64 (Vulkan)</dd></div>
+                <div><dt>Theme</dt><dd>Black &amp; white</dd></div>
+                <div><dt>License</dt><dd>Apache-2.0 (Nightcap)</dd></div>
+                <div><dt>Executor</dt><dd>None</dd></div>
+                <div><dt>Commands</dt><dd><code>purrblox</code>, <code>nightcap</code></dd></div>
+              </dl>
+            </div>
+            <div class="info-card">
+              <h2>Links</h2>
+              <div class="info-actions">
+                <a class="btn btn-primary" href="/roblox/purrblox/download">Download Purrblox &rarr;</a>
+                <a class="btn btn-ghost" href="https://github.com/purrguy/purrblox" target="_blank" rel="noopener">Source on GitHub</a>
+                <a class="btn btn-ghost" href="https://github.com/purrguy/purrblox/releases/latest" target="_blank" rel="noopener">Latest release</a>
+              </div>
+            </div>
+            <div class="info-card">
+              <h2>Notes</h2>
+              <ul class="info-list">
+                <li>Standalone Purrblox only &mdash; no executor or injection</li>
+                <li>Needs Linux x86_64 with Vulkan and a Roblox account</li>
+                <li>Built on Nightcap (Apache-2.0); not affiliated with Roblox or the Nightcap project</li>
+              </ul>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <p>purrguy.me &middot; hand-built, not AI-generated &middot; <a href="/#projects">Projects</a> &middot; <a href="/private-view">Private View</a> &middot; <a href="/youtube-view">YouTube View</a></p>
+  </footer>
+
+</body>
+</html>

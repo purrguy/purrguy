@@ -22,8 +22,123 @@
   <link rel="stylesheet" href="/css/style.css?v=20261218b">
   <link rel="stylesheet" href="/css/info.css?v=20261218b">
   <link rel="stylesheet" href="/css/info-themes.css?v=20261218b">
+  <style>
+    /* Backrooms Video — random glitch, noise and doubled text */
+    .page-backrooms::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      z-index: 9996;
+      pointer-events: none;
+      background: repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.035) 0 1px, transparent 1px 3px);
+      mix-blend-mode: multiply;
+    }
+    .page-backrooms::after {
+      content: "";
+      position: fixed;
+      inset: 0;
+      z-index: 9997;
+      pointer-events: none;
+      opacity: 0;
+      background-image:
+        repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.08) 0 1px, transparent 1px 2px),
+        repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.04) 0 1px, transparent 1px 3px);
+      animation: br-noise 1.1s steps(2) infinite;
+      mix-blend-mode: multiply;
+    }
+    @keyframes br-noise {
+      0%, 100% { opacity: 0; }
+      6% { opacity: 0.28; }
+      9% { opacity: 0; }
+      47% { opacity: 0; }
+      51% { opacity: 0.22; }
+      55% { opacity: 0; }
+      83% { opacity: 0.18; }
+      86% { opacity: 0; }
+    }
+    .page-backrooms h1.br-glitch { position: relative; display: inline-block; }
+    .page-backrooms h1.br-glitch::before,
+    .page-backrooms h1.br-glitch::after {
+      content: attr(data-text);
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 100%;
+      pointer-events: none;
+      opacity: 0.55;
+      clip-path: inset(0 0 100% 0);
+      animation: br-slice 3.7s steps(1) infinite, br-shift 0.18s steps(2) infinite;
+    }
+    .page-backrooms h1.br-glitch::before { color: #00c8ff; transform: translate(-2px, 0); }
+    .page-backrooms h1.br-glitch::after {
+      color: #ff2e88;
+      transform: translate(2px, 0);
+      mix-blend-mode: multiply;
+      animation-delay: 0.15s, 0.05s;
+    }
+    @keyframes br-slice {
+      0%, 8%, 100% { clip-path: inset(0 0 100% 0); }
+      9% { clip-path: inset(8% 0 62% 0); }
+      12% { clip-path: inset(48% 0 22% 0); }
+      15% { clip-path: inset(70% 0 6% 0); }
+      17% { clip-path: inset(0 0 100% 0); }
+      54% { clip-path: inset(22% 0 55% 0); }
+      57% { clip-path: inset(60% 0 15% 0); }
+      59% { clip-path: inset(0 0 100% 0); }
+    }
+    @keyframes br-shift {
+      0%, 100% { margin-left: 0; }
+      25% { margin-left: -1px; }
+      50% { margin-left: 1px; }
+      75% { margin-left: 0; }
+    }
+    .page-backrooms .br-burst {
+      position: relative;
+      text-shadow: -2px 0 rgba(0, 200, 255, 0.55), 2px 0 rgba(255, 46, 136, 0.5);
+      animation: br-jitter 0.1s steps(2) infinite;
+    }
+    .page-backrooms .br-burst::after {
+      content: attr(data-br-text);
+      position: absolute;
+      left: var(--br-off, 3px);
+      top: 1px;
+      width: 100%;
+      color: rgba(255, 46, 136, 0.42);
+      text-shadow: 1px 0 rgba(0, 200, 255, 0.35);
+      pointer-events: none;
+      white-space: inherit;
+      clip-path: inset(0 0 46% 0);
+      overflow: hidden;
+      transform: translateX(-1px);
+    }
+    @keyframes br-jitter {
+      0% { transform: translate(0, 0); }
+      25% { transform: translate(-1.5px, 0); }
+      50% { transform: translate(1.5px, 1px); }
+      75% { transform: translate(-1px, 0); }
+      100% { transform: translate(0, 0); }
+    }
+    .page-backrooms main.br-shake { animation: br-shake 0.24s steps(2) 1; }
+    @keyframes br-shake {
+      0% { transform: translate(0, 0) skewX(0deg); }
+      20% { transform: translate(-2px, 1px) skewX(-1.2deg); filter: contrast(1.12) hue-rotate(10deg); }
+      40% { transform: translate(2px, -1px) skewX(1deg); filter: contrast(1.06) hue-rotate(-8deg); }
+      60% { transform: translate(-1px, 0) skewX(-0.5deg); }
+      80% { transform: translate(1px, 1px) skewX(0.6deg); }
+      100% { transform: translate(0, 0) skewX(0deg); filter: none; }
+    }
+    .br-tear {
+      position: fixed;
+      left: 0;
+      width: 100vw;
+      z-index: 9995;
+      pointer-events: none;
+      background: linear-gradient(90deg, rgba(0, 200, 255, 0.28), rgba(0, 0, 0, 0.14) 32%, rgba(255, 46, 136, 0.24));
+      mix-blend-mode: multiply;
+    }
+  </style>
 </head>
-<body id="top">
+<body id="top" class="page-backrooms">
 
   <a href="#main" class="skip-link">Skip to content</a>
 
@@ -43,7 +158,7 @@
 
         <div class="info-hero">
           <span class="eyebrow">TOOL / project info</span>
-          <h1>Backrooms Video</h1>
+          <h1 class="br-glitch" data-text="Backrooms Video">Backrooms Video</h1>
           <p class="info-lead">A local Linux video player that slowly forgets what it&rsquo;s playing &mdash; warping, blurring and colour-collapsing the picture until it looks like a half-remembered dream.</p>
         </div>
 
@@ -89,6 +204,53 @@
   <footer class="site-footer">
     <p>purrguy.me &middot; hand-built, not AI-generated &middot; <a href="/#projects">Projects</a> &middot; <a href="/private-view">Private View</a> &middot; <a href="/youtube-view">YouTube View</a></p>
   </footer>
+
+  <script>
+    (function () {
+      if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      var targets = Array.prototype.slice.call(document.querySelectorAll(
+        '.info-hero .info-lead, .info-card h2, .info-card p, .info-list li, .info-meta dt, .info-meta dd'
+      ));
+      targets.forEach(function (el) { el.setAttribute('data-br-text', el.textContent); });
+      var main = document.getElementById('main');
+      function rand(min, max) { return Math.random() * (max - min) + min; }
+      function burst() {
+        if (targets.length) {
+          var count = Math.random() < 0.3 ? 2 : 1;
+          var picked = [];
+          for (var i = 0; i < count; i++) {
+            var el = targets[Math.floor(Math.random() * targets.length)];
+            if (picked.indexOf(el) !== -1) continue;
+            picked.push(el);
+            el.style.setProperty('--br-off', rand(-4, 4).toFixed(1) + 'px');
+            el.classList.add('br-burst');
+            (function (node) {
+              setTimeout(function () { node.classList.remove('br-burst'); }, rand(130, 460));
+            })(el);
+          }
+        }
+        if (main && Math.random() < 0.35) {
+          main.classList.remove('br-shake');
+          void main.offsetWidth;
+          main.classList.add('br-shake');
+          setTimeout(function () { main.classList.remove('br-shake'); }, 280);
+        }
+        if (Math.random() < 0.5) {
+          var bar = document.createElement('div');
+          bar.className = 'br-tear';
+          bar.style.top = rand(4, 95).toFixed(0) + 'vh';
+          bar.style.height = rand(1, 10).toFixed(0) + 'px';
+          bar.style.transform = 'translateX(' + rand(-18, 18).toFixed(0) + 'px)';
+          document.body.appendChild(bar);
+          setTimeout(function () { bar.remove(); }, rand(110, 300));
+        }
+      }
+      function schedule() {
+        setTimeout(function () { burst(); schedule(); }, rand(650, 3200));
+      }
+      schedule();
+    })();
+  </script>
 
 </body>
 </html>
