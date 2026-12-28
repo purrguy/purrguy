@@ -91,13 +91,13 @@
     <priority>0.5</priority>
   </url>
   <url>
-    <loc>https://purrguy.me/roblox/purrblox/download</loc>
+    <loc>https://purrguy.me/roblox/zero/download</loc>
     <lastmod>2026-12-23</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://purrguy.me/purrblox/info</loc>
+    <loc>https://purrguy.me/zero/info</loc>
     <lastmod>2026-12-25</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.5</priority>

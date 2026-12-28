@@ -35,7 +35,7 @@
 
 .info-tags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
 
-/* project hero with app icon (Purrblox) */
+/* project hero with app icon (Zero) */
 .info-hero-row { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
 .info-hero-icon {
   width: 76px;
