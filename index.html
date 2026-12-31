@@ -29,6 +29,7 @@
 
   <link rel="stylesheet" href="/css/style.css?v=20261218a">
   <link rel="stylesheet" href="/css/home.css?v=20261218a">
+  <link rel="stylesheet" href="/css/terminal.css?v=20261231a">
 
   <script type="application/ld+json">
   {
@@ -365,5 +366,45 @@
       });
     })();
   </script>
+
+  <div class="pt-dock" id="pt-dock">
+    <div class="pt-panel" id="pt-panel" hidden>
+      <div class="pt-panel-inner">
+        <div class="pt-output" id="pt-output" role="log" aria-live="polite"></div>
+        <form class="pt-compose" id="pt-compose" hidden autocomplete="off" novalidate>
+          <div class="pt-compose-head">new message</div>
+          <div class="pt-row">
+            <label for="pt-to">to</label>
+            <input id="pt-to" name="to" type="email" placeholder="name@example.com" autocomplete="off" spellcheck="false" required>
+          </div>
+          <div class="pt-row">
+            <label for="pt-subject">subject</label>
+            <input id="pt-subject" name="subject" type="text" maxlength="200" placeholder="subject" autocomplete="off" required>
+          </div>
+          <div class="pt-row">
+            <label for="pt-body">message</label>
+            <textarea id="pt-body" name="body" maxlength="5000" rows="4" placeholder="write your message&hellip;" required></textarea>
+          </div>
+          <div class="pt-row" id="pt-code-row" hidden>
+            <label for="pt-code">authy code</label>
+            <input id="pt-code" name="code" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="6-digit code" autocomplete="one-time-code" spellcheck="false">
+          </div>
+          <div class="pt-actions">
+            <button type="submit" class="pt-btn" id="pt-send-btn">Continue</button>
+            <button type="button" class="pt-btn pt-btn-ghost" id="pt-cancel-btn">Cancel</button>
+            <span class="pt-hint" id="pt-hint"></span>
+          </div>
+        </form>
+      </div>
+    </div>
+    <div class="pt-bar-wrap">
+      <form class="pt-bar" id="pt-bar" autocomplete="off">
+        <label class="pt-prompt" for="pt-input">&gt;</label>
+        <input class="pt-input" id="pt-input" name="command" type="text" placeholder="type a command&hellip;" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Command">
+        <span class="pt-kbd" aria-hidden="true">help</span>
+      </form>
+    </div>
+  </div>
+  <script src="/js/terminal.js?v=20261231a" defer></script>
 </body>
 </html>
