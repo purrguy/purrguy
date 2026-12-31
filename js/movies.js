@@ -49,6 +49,8 @@
   let currentPlayerPage = '';
   let currentStream = '';
   let hls = null;
+  let dashPlayer = null;
+  let streamKind = '';
   let currentSeasons = null;
   let currentSeason = null;
   let currentEpisode = null;
@@ -149,6 +151,12 @@
       hls.destroy();
       hls = null;
     }
+    if (dashPlayer) {
+      const player = dashPlayer;
+      dashPlayer = null;
+      try { player.reset(); } catch (e) {}
+    }
+    streamKind = '';
     currentStream = '';
     try { video.pause(); } catch (e) {}
     try { video.currentTime = 0; } catch (e) {}
@@ -167,6 +175,7 @@
   function playStream(url, startAt) {
     teardownVideo();
     currentStream = url;
+    streamKind = 'hls';
     pendingResume = Math.max(0, Number(startAt) || 0);
     resetDubOptions();
 
@@ -217,6 +226,73 @@
       video.src = url;
     } else {
       showPlaybackError('This browser does not support HLS video.');
+    }
+  }
+
+  function dashSupported() {
+    if (!window.dashjs || !window.dashjs.MediaPlayer) return false;
+    try {
+      if (typeof window.dashjs.supportsMediaSource === 'function') return window.dashjs.supportsMediaSource();
+    } catch (e) {}
+    return true;
+  }
+
+  /* DASH (VP9/Opus WebM) comes from a separate pipeline than HLS TS, so the
+     source's video-track ad replacement on HLS segments doesn't hit it.
+     Falls back to HLS when DASH can't start. */
+  function playDashStream(url, startAt, fallbackHlsUrl) {
+    teardownVideo();
+    currentStream = url;
+    streamKind = 'dash';
+    pendingResume = Math.max(0, Number(startAt) || 0);
+    resetDubOptions();
+
+    let ready = false;
+    let failed = false;
+    const events = window.dashjs.MediaPlayer.events;
+
+    const fallback = () => {
+      if (failed) return;
+      failed = true;
+      if (dashPlayer) {
+        const player = dashPlayer;
+        dashPlayer = null;
+        try { player.reset(); } catch (e) {}
+      }
+      if (fallbackHlsUrl) playStream(fallbackHlsUrl, startAt);
+      else showPlaybackError('The video stream stopped responding.');
+    };
+
+    const onReady = () => {
+      if (ready) return;
+      ready = true;
+      placeholder.classList.add('hidden');
+      buildDubOptions();
+      video.play().catch(() => { /* autoplay may need a tap — the controls are right there */ });
+    };
+
+    try {
+      const player = window.dashjs.MediaPlayer().create();
+      dashPlayer = player;
+      player.on(events.STREAM_INITIALIZED, () => {
+        if (dashPlayer !== player || failed) return;
+        if (pendingResume > 1) {
+          let target = pendingResume;
+          let d = 0;
+          try { d = Number(player.duration()); } catch (e) {}
+          if (Number.isFinite(d) && d > 0 && target > d - 2) target = Math.max(0, d - 2);
+          try { player.seek(target); } catch (e) {}
+          pendingResume = 0;
+        }
+        onReady();
+      });
+      player.on(events.ERROR, () => {
+        if (dashPlayer !== player || failed) return;
+        if (!ready) fallback();
+      });
+      player.initialize(video, url, false);
+    } catch (e) {
+      fallback();
     }
   }
 
@@ -350,11 +426,12 @@
         season: String(se && se.season != null ? se.season : ''),
         blocked: !!(se && se.blocked),
         episodes: eps
-          .filter((ep) => ep && typeof ep === 'object' && ep.hls)
+          .filter((ep) => ep && typeof ep === 'object' && (ep.hls || ep.dash))
           .map((ep) => ({
             episode: String(ep.episode != null ? ep.episode : ''),
             title: ep.title || '',
-            hls: ep.hls,
+            hls: ep.hls || '',
+            dash: ep.dash || '',
             duration: Number(ep.duration) || 0,
             audio: normalizeAudio(ep.audio),
             sections: normalizeSections(ep.sections)
@@ -453,21 +530,56 @@
   }
 
   function buildDubOptions() {
-    if (!hls || !hls.audioTracks || !dubSelect) return;
-    const tracks = Array.prototype.slice.call(hls.audioTracks);
-    if (!tracks.length) {
+    if (!dubSelect) return;
+    const names = currentAudio && Array.isArray(currentAudio.names) ? currentAudio.names : [];
+    const order = currentAudio && Array.isArray(currentAudio.order) ? currentAudio.order : [];
+    let entries = [];
+    let activeHlsTrack = null;
+
+    if (streamKind === 'dash' && dashPlayer) {
+      let tracks = [];
+      try { tracks = dashPlayer.getTracksFor('audio') || []; } catch (e) {}
+      if (!tracks.length) {
+        resetDubOptions();
+        setEpisodesVisibility();
+        return;
+      }
+      let currentTrack = null;
+      try { currentTrack = dashPlayer.getCurrentTrackFor('audio'); } catch (e) {}
+      entries = tracks.map((tr, i) => {
+        const lang = String(tr && tr.lang ? tr.lang : '');
+        const m = lang.match(/(\d+)$/);
+        const s = m ? Number(m[1]) : i;
+        const label = names.length > s && names[s] ? String(names[s]) : (lang || ('Track ' + (i + 1)));
+        const pos = order.length > s && Number.isFinite(Number(order[s]))
+          ? Number(order[s])
+          : (order.length === tracks.length ? Number(order[i]) : s);
+        let isCurrent = false;
+        if (currentTrack) {
+          isCurrent = currentTrack === tr || (currentTrack.index === tr.index && currentTrack.lang === tr.lang);
+        }
+        return { original: i, pos: Number.isFinite(pos) ? pos : i, label, track: tr, current: isCurrent };
+      });
+    } else if (hls && hls.audioTracks) {
+      const tracks = Array.prototype.slice.call(hls.audioTracks);
+      if (!tracks.length) {
+        resetDubOptions();
+        setEpisodesVisibility();
+        return;
+      }
+      activeHlsTrack = hls.audioTrack;
+      const useNames = names.length === tracks.length;
+      entries = tracks.map((tr, s) => {
+        const label = useNames && names[s] ? String(names[s]) : (tr.name || ('Track ' + (s + 1)));
+        const pos = order.length === tracks.length ? Number(order[s]) : s;
+        return { original: s, pos: Number.isFinite(pos) ? pos : s, label };
+      });
+    } else {
       resetDubOptions();
       setEpisodesVisibility();
       return;
     }
-    const names = currentAudio && Array.isArray(currentAudio.names) ? currentAudio.names : [];
-    const order = currentAudio && Array.isArray(currentAudio.order) ? currentAudio.order : [];
-    const useNames = names.length === tracks.length;
-    const entries = tracks.map((tr, s) => {
-      const label = useNames && names[s] ? String(names[s]) : (tr.name || ('Track ' + (s + 1)));
-      const pos = order.length === tracks.length ? Number(order[s]) : s;
-      return { original: s, pos: Number.isFinite(pos) ? pos : s, label };
-    });
+
     entries.sort((a, b) => a.pos - b.pos || a.original - b.original);
     dubChoices = entries;
 
@@ -475,7 +587,11 @@
     let chosen = prevLabel
       ? entries.find((e) => e.label.toLowerCase() === prevLabel.toLowerCase())
       : null;
-    if (!chosen) chosen = entries.find((e) => e.original === 0) || entries[0];
+    if (!chosen) {
+      chosen = streamKind === 'dash'
+        ? (entries.find((e) => e.current) || entries.find((e) => e.original === 0) || entries[0])
+        : (entries.find((e) => e.original === 0) || entries[0]);
+    }
 
     dubSelect.innerHTML = '';
     entries.forEach((e) => {
@@ -486,7 +602,12 @@
     });
     dubSelect.value = String(chosen.original);
     currentDubLabel = chosen.label;
-    if (hls && hls.audioTrack !== chosen.original) {
+
+    if (streamKind === 'dash' && dashPlayer) {
+      if (chosen.track && !chosen.current) {
+        try { dashPlayer.setCurrentTrack(chosen.track); } catch (err) {}
+      }
+    } else if (hls && activeHlsTrack !== chosen.original) {
       try { hls.audioTrack = chosen.original; } catch (err) {}
     }
     setEpisodesVisibility();
@@ -495,8 +616,16 @@
 
   dubSelect.addEventListener('change', () => {
     const idx = parseInt(dubSelect.value, 10);
-    if (isNaN(idx) || !hls) return;
-    try { hls.audioTrack = idx; } catch (e) {}
+    if (isNaN(idx)) return;
+    if (streamKind === 'dash' && dashPlayer) {
+      let track = null;
+      try { track = (dashPlayer.getTracksFor('audio') || [])[idx] || null; } catch (e) {}
+      if (track) { try { dashPlayer.setCurrentTrack(track); } catch (e) {} }
+    } else if (hls) {
+      try { hls.audioTrack = idx; } catch (e) {}
+    } else {
+      return;
+    }
     const opt = dubSelect.options[dubSelect.selectedIndex];
     currentDubLabel = opt ? opt.textContent : '';
     syncLibrary(true);
@@ -553,7 +682,7 @@
     const seasonObj = findSeason(seasonNumber) || currentSeasons[0];
     if (!seasonObj) return;
     const ep = findEpisode(seasonObj, episodeNumber) || seasonObj.episodes[0];
-    if (!ep || !ep.hls) {
+    if (!ep || (!ep.hls && !ep.dash)) {
       showPlaybackError('This episode has no playable stream.');
       return;
     }
@@ -578,7 +707,15 @@
     placeholder.innerHTML =
       '<div class="yv-placeholder-icon">&#127916;</div><p>Buffering ' + escapeHtml(ep.title || ('Episode ' + ep.episode)) + '…</p>';
     videoBox.classList.remove('hidden');
-    playStream(ep.hls, opts.startTime || 0);
+    if (ep.dash && dashSupported()) {
+      playDashStream(ep.dash, opts.startTime || 0, ep.hls || '');
+    } else if (ep.hls) {
+      playStream(ep.hls, opts.startTime || 0);
+    } else if (ep.dash) {
+      playDashStream(ep.dash, opts.startTime || 0, '');
+    } else {
+      showPlaybackError('This episode has no playable stream.');
+    }
     syncLibrary(true);
   }
 
