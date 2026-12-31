@@ -311,6 +311,32 @@
 }
 .mv-lib-remove:hover { color: var(--danger); background: var(--surface-2); }
 
+.mv-dl-select {
+  appearance: none;
+  -webkit-appearance: none;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font);
+  font-size: 13px;
+  font-weight: 600;
+  padding: 10px 16px;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+.mv-dl-select:hover { border-color: var(--line-strong); background: var(--surface-2); }
+.mv-dl-select:disabled { opacity: 0.45; cursor: default; }
+.mv-dl-status {
+  flex-basis: 100%;
+  min-height: 1.2em;
+  text-align: center;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted);
+}
+.mv-dl-status.err { color: var(--danger); }
+
 @media (max-width: 640px) {
   .mv-ep-nav { margin-left: 0; }
   .mv-ep-field { flex: 1 1 120px; }

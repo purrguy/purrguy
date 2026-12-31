@@ -22,7 +22,7 @@
 
   <link rel="stylesheet" href="/css/style.css?v=20261215a">
   <link rel="stylesheet" href="/css/youtube-view.css?v=20261215a">
-  <link rel="stylesheet" href="/css/movies.css?v=20261215d">
+  <link rel="stylesheet" href="/css/movies.css?v=20261231b">
 </head>
 <body id="top">
 
@@ -133,6 +133,12 @@
           <button id="mv-fullscreen" class="btn btn-primary" type="button">Fullscreen</button>
           <button id="mv-reset" class="btn btn-ghost" type="button">Reset size</button>
           <a id="mv-source" class="btn btn-ghost" target="_blank" rel="noopener" style="display:none">Open source</a>
+          <button id="mv-download" class="btn btn-ghost" type="button" disabled title="Download this episode as MP4">Download MP4</button>
+          <select id="mv-dl-quality" class="mv-dl-select" aria-label="Download quality" title="Download quality">
+            <option value="720">720p</option>
+            <option value="360">360p</option>
+          </select>
+          <span id="mv-dl-status" class="mv-dl-status" role="status"></span>
         </div>
       </section>
     </div>
@@ -144,6 +150,6 @@
 
   <script src="https://cdn.jsdelivr.net/npm/hls.js@1/dist/hls.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/dashjs@4/dist/dash.all.min.js"></script>
-  <script src="/js/movies.js?v=20261231a"></script>
+  <script src="/js/movies.js?v=20261231b"></script>
 </body>
 </html>

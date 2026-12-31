@@ -13,6 +13,9 @@
   const fullscreenBtn = document.getElementById('mv-fullscreen');
   const resetBtn = document.getElementById('mv-reset');
   const sourceLink = document.getElementById('mv-source');
+  const downloadBtn = document.getElementById('mv-download');
+  const dlQualitySel = document.getElementById('mv-dl-quality');
+  const dlStatusEl = document.getElementById('mv-dl-status');
   const skipBtn = document.getElementById('mv-skip');
   const skipLabel = document.getElementById('mv-skip-label');
   const resizeHandle = document.getElementById('mv-resize-handle');
@@ -61,6 +64,9 @@
   let dubChoices = [];
   let currentSections = [];
   let activeSkipSection = null;
+  let downloading = false;
+  let ffmpegInstance = null;
+  let ffmpegLoading = null;
 
   let libraryToken = '';
   let library = { items: [] };
@@ -170,6 +176,7 @@
       '<p class="yv-hint">' + escapeHtml(message) + '</p>';
     placeholder.classList.remove('hidden');
     videoBox.classList.add('hidden');
+    updateDownloadButton();
   }
 
   function playStream(url, startAt) {
@@ -178,6 +185,7 @@
     streamKind = 'hls';
     pendingResume = Math.max(0, Number(startAt) || 0);
     resetDubOptions();
+    updateDownloadButton();
 
     let ready = false;
     const applyResume = () => {
@@ -246,6 +254,7 @@
     streamKind = 'dash';
     pendingResume = Math.max(0, Number(startAt) || 0);
     resetDubOptions();
+    updateDownloadButton();
 
     let ready = false;
     let failed = false;
@@ -677,6 +686,7 @@
   function playEpisode(seasonNumber, episodeNumber, opts) {
     opts = opts || {};
     if (!currentSeasons) return;
+    if (!downloading) setDlStatus('');
     const seasonObj = findSeason(seasonNumber) || currentSeasons[0];
     if (!seasonObj) return;
     const ep = findEpisode(seasonObj, episodeNumber) || seasonObj.episodes[0];
@@ -714,6 +724,7 @@
     } else {
       showPlaybackError('This episode has no playable stream.');
     }
+    updateDownloadButton();
     syncLibrary(true);
   }
 
@@ -762,7 +773,9 @@
     libRender();
 
     closeFS();
+    if (!downloading) setDlStatus('');
     teardownVideo();
+    updateDownloadButton();
     videoBox.classList.add('hidden');
     placeholder.classList.remove('hidden');
     placeholder.innerHTML =
@@ -1336,6 +1349,311 @@
     saveLibrary();
   });
 
+  /* ---------------- Episode download (HLS -> MP4 in the browser) ---------------- */
+
+  function setDlStatus(text, isErr) {
+    if (!dlStatusEl) return;
+    dlStatusEl.textContent = text || '';
+    dlStatusEl.classList.toggle('err', !!isErr);
+  }
+
+  function updateDownloadButton() {
+    if (!downloadBtn) return;
+    if (downloading) {
+      downloadBtn.disabled = true;
+      return;
+    }
+    const hasEpisode = !!(currentEpisode && currentEpisode.hls);
+    const hasStream = !!(currentStream && /\.m3u8(\?|$)/i.test(currentStream));
+    downloadBtn.disabled = !(hasEpisode || hasStream);
+  }
+
+  function loadScriptOnce(src, readyCheck) {
+    if (readyCheck && readyCheck()) return Promise.resolve();
+    return new Promise((resolve, reject) => {
+      const existing = document.querySelector('script[data-src="' + src + '"]');
+      if (existing) {
+        if (existing.dataset.loaded) { resolve(); return; }
+        existing.addEventListener('load', () => resolve());
+        existing.addEventListener('error', () => reject(new Error('Could not load ' + src)));
+        return;
+      }
+      const s = document.createElement('script');
+      s.src = src;
+      s.dataset.src = src;
+      s.onload = () => { s.dataset.loaded = '1'; resolve(); };
+      s.onerror = () => reject(new Error('Could not load ' + src));
+      document.head.appendChild(s);
+    });
+  }
+
+  function getFfmpeg() {
+    if (ffmpegInstance) return Promise.resolve(ffmpegInstance);
+    if (!ffmpegLoading) {
+      ffmpegLoading = (async () => {
+        await loadScriptOnce('/js/ffmpeg/ffmpeg.js', () => window.FFmpegWASM && window.FFmpegWASM.FFmpeg);
+        await loadScriptOnce('/js/ffmpeg/util.js', () => window.FFmpegUtil && window.FFmpegUtil.toBlobURL);
+        const { FFmpeg } = window.FFmpegWASM;
+        const { toBlobURL } = window.FFmpegUtil;
+        const ff = new FFmpeg();
+        ff.on('progress', ({ progress }) => {
+          if (!downloading) return;
+          const p = Math.max(0, Math.min(1, Number(progress) || 0));
+          if (p > 0.01) setDlStatus('Building MP4\u2026 ' + Math.round(p * 100) + '%');
+        });
+        const coreBase = 'https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.6/dist/umd/';
+        await ff.load({
+          coreURL: await toBlobURL(coreBase + 'ffmpeg-core.js', 'text/javascript'),
+          wasmURL: await toBlobURL(coreBase + 'ffmpeg-core.wasm', 'application/wasm')
+        });
+        ffmpegInstance = ff;
+        return ff;
+      })().catch((err) => {
+        ffmpegLoading = null;
+        ffmpegInstance = null;
+        throw err;
+      });
+    }
+    return ffmpegLoading;
+  }
+
+  async function fetchText(url) {
+    const r = await fetch(url, { cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return r.text();
+  }
+
+  function parseAttrList(str) {
+    const out = {};
+    const re = /([A-Z0-9-]+)=("[^"]*"|[^,]*)/g;
+    let m;
+    while ((m = re.exec(str))) out[m[1]] = m[2].replace(/^"|"$/g, '');
+    return out;
+  }
+
+  function parseMasterPlaylist(text, baseUrl) {
+    const lines = text.split(/\r?\n/).map((l) => l.trim());
+    const variants = [];
+    const audios = [];
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      if (line.startsWith('#EXT-X-MEDIA:') && /TYPE=AUDIO/.test(line)) {
+        const a = parseAttrList(line.slice(line.indexOf(':') + 1));
+        if (a.URI) audios.push({ group: a['GROUP-ID'] || '', name: a.NAME || '', url: new URL(a.URI, baseUrl).href });
+      } else if (line.startsWith('#EXT-X-STREAM-INF:')) {
+        const a = parseAttrList(line.slice(line.indexOf(':') + 1));
+        let j = i + 1;
+        while (j < lines.length && (!lines[j] || lines[j].startsWith('#'))) j++;
+        if (j < lines.length) variants.push({ attrs: a, url: new URL(lines[j], baseUrl).href });
+      }
+    }
+    return { variants, audios };
+  }
+
+  function parseMediaSegments(text, baseUrl) {
+    const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    const segs = [];
+    for (let i = 0; i < lines.length; i++) {
+      if (!lines[i].startsWith('#EXTINF')) continue;
+      const next = lines[i + 1];
+      if (next && !next.startsWith('#')) segs.push(new URL(next, baseUrl).href);
+    }
+    return segs;
+  }
+
+  function pickVariant(pool, targetH) {
+    let best = null;
+    let bestScore = Infinity;
+    const hOf = (v) => {
+      const m = /x(\d+)/.exec(v.attrs.RESOLUTION || '');
+      return m ? Number(m[1]) : 0;
+    };
+    for (const v of pool) {
+      const h = hOf(v);
+      let score;
+      if (!h) score = 5000;
+      else if (h <= targetH) score = targetH - h + 1;
+      else score = 10000 + (h - targetH);
+      if (score < bestScore) { best = v; bestScore = score; }
+    }
+    return best;
+  }
+
+  async function fetchSegment(url) {
+    let lastErr = null;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const r = await fetch(url, { cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer' });
+        if (!r.ok) throw new Error('Segment HTTP ' + r.status);
+        return new Uint8Array(await r.arrayBuffer());
+      } catch (err) {
+        lastErr = err;
+        await new Promise((res) => setTimeout(res, 250));
+      }
+    }
+    throw lastErr || new Error('Segment download failed');
+  }
+
+  async function fetchSegments(urls, onProgress) {
+    const out = new Array(urls.length);
+    let next = 0;
+    let done = 0;
+    async function worker() {
+      while (true) {
+        const i = next++;
+        if (i >= urls.length) return;
+        out[i] = await fetchSegment(urls[i]);
+        done++;
+        if (onProgress) onProgress(done, urls.length);
+      }
+    }
+    const count = Math.min(4, urls.length);
+    await Promise.all(Array.from({ length: count }, worker));
+    return out;
+  }
+
+  function concatBytes(parts) {
+    let total = 0;
+    for (let i = 0; i < parts.length; i++) total += parts[i].length;
+    const out = new Uint8Array(total);
+    let off = 0;
+    for (let i = 0; i < parts.length; i++) {
+      out.set(parts[i], off);
+      off += parts[i].length;
+    }
+    return out;
+  }
+
+  function downloadFileName() {
+    const rawTitle = (currentData && currentData.title) || (currentMovie && currentMovie.title) || 'purrguy-video';
+    let name = String(rawTitle);
+    if (currentEpisode) {
+      name += ' - S' + String(currentSeason || '').padStart(2, '0') + 'E' + String(currentEpisode.episode || '').padStart(2, '0');
+    }
+    name = name.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) || 'purrguy-video';
+    return name + '.mp4';
+  }
+
+  async function startDownload() {
+    if (downloading) return;
+    const masterUrl = (currentEpisode && currentEpisode.hls) || (currentStream && /\.m3u8(\?|$)/i.test(currentStream) ? currentStream : '');
+    if (!masterUrl) { setDlStatus('Nothing to download yet.', true); return; }
+
+    downloading = true;
+    updateDownloadButton();
+    if (dlQualitySel) dlQualitySel.disabled = true;
+    setDlStatus('Fetching playlist\u2026');
+    let ffmpeg = null;
+
+    try {
+      const targetH = dlQualitySel ? (parseInt(dlQualitySel.value, 10) || 720) : 720;
+      const masterText = await fetchText(masterUrl);
+      const master = parseMasterPlaylist(masterText, masterUrl);
+      let videoUrl = masterUrl;
+      let audioUrl = '';
+
+      if (master.variants.length) {
+        const audio0 = master.variants.filter((v) => v.attrs.AUDIO === 'audio0');
+        const pool = audio0.length ? audio0 : master.variants;
+        const variant = pickVariant(pool, targetH) || master.variants[0];
+        videoUrl = variant.url;
+        const group = variant.attrs.AUDIO || '';
+        if (group && master.audios.length) {
+          const groupAudios = master.audios.filter((a) => a.group === group);
+          if (groupAudios.length) {
+            const names = currentAudio && Array.isArray(currentAudio.names) ? currentAudio.names : [];
+            let idx = 0;
+            if (currentDubLabel) {
+              const k = names.findIndex((n) => String(n).toLowerCase() === String(currentDubLabel).toLowerCase());
+              if (k >= 0) idx = k;
+            }
+            const wanted = groupAudios.find((a) => {
+              const m = String(a.name).match(/(\d+)$/);
+              return m && Number(m[1]) === idx;
+            });
+            audioUrl = (wanted || groupAudios[0]).url;
+          }
+        }
+      }
+
+      const videoPlaylist = videoUrl === masterUrl ? masterText : await fetchText(videoUrl);
+      const videoSegs = parseMediaSegments(videoPlaylist, videoUrl);
+      if (!videoSegs.length) throw new Error('No video segments found');
+      let audioSegs = [];
+      if (audioUrl) {
+        const audioPlaylist = await fetchText(audioUrl);
+        audioSegs = parseMediaSegments(audioPlaylist, audioUrl);
+      }
+
+      const total = videoSegs.length + audioSegs.length;
+      let vDone = 0;
+      let aDone = 0;
+      const reportProgress = () => {
+        const done = vDone + aDone;
+        const pct = total ? Math.round((done * 100) / total) : 0;
+        setDlStatus('Downloading ' + targetH + 'p ' + pct + '% (' + done + '/' + total + ')');
+      };
+      reportProgress();
+      const [vParts, aParts] = await Promise.all([
+        fetchSegments(videoSegs, (d) => { vDone = d; reportProgress(); }),
+        audioSegs.length ? fetchSegments(audioSegs, (d) => { aDone = d; reportProgress(); }) : Promise.resolve([])
+      ]);
+
+      setDlStatus('Loading MP4 builder\u2026');
+      ffmpeg = await getFfmpeg();
+      setDlStatus('Building MP4\u2026');
+
+      const hasAudio = audioSegs.length > 0;
+      let vBytes = concatBytes(vParts);
+      vParts.length = 0;
+      await ffmpeg.writeFile('v.ts', vBytes);
+      vBytes = null;
+      if (hasAudio) {
+        let aBytes = concatBytes(aParts);
+        aParts.length = 0;
+        await ffmpeg.writeFile('a.ts', aBytes);
+        aBytes = null;
+      }
+
+      const args = hasAudio
+        ? ['-i', 'v.ts', '-i', 'a.ts', '-map', '0:v:0', '-map', '1:a:0', '-c', 'copy', '-bsf:a', 'aac_adtstoasc', 'out.mp4']
+        : ['-i', 'v.ts', '-map', '0:v:0', '-map', '0:a?', '-c', 'copy', '-bsf:a', 'aac_adtstoasc', 'out.mp4'];
+      await ffmpeg.exec(args);
+      const out = await ffmpeg.readFile('out.mp4');
+      const blob = new Blob([out], { type: 'video/mp4' });
+      const name = downloadFileName();
+      const objectUrl = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = objectUrl;
+      link.download = name;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(objectUrl), 60000);
+      setDlStatus('Saved ' + name + ' (' + (blob.size / (1024 * 1024)).toFixed(0) + ' MB)');
+
+      try { await ffmpeg.deleteFile('v.ts'); } catch (e) {}
+      if (hasAudio) { try { await ffmpeg.deleteFile('a.ts'); } catch (e) {} }
+      try { await ffmpeg.deleteFile('out.mp4'); } catch (e) {}
+      const doneFfmpeg = ffmpeg;
+      ffmpeg = null;
+      ffmpegInstance = null;
+      ffmpegLoading = null;
+      try { doneFfmpeg.terminate(); } catch (e) {}
+    } catch (err) {
+      setDlStatus((err && err.message ? err.message : 'Download failed') + ' \u2014 try 360p or again.', true);
+      if (ffmpeg) { try { ffmpeg.terminate(); } catch (e) {} }
+      ffmpegInstance = null;
+      ffmpegLoading = null;
+    } finally {
+      downloading = false;
+      if (dlQualitySel) dlQualitySel.disabled = false;
+      updateDownloadButton();
+    }
+  }
+
+  if (downloadBtn) downloadBtn.addEventListener('click', startDownload);
+
   /* ---------------- Init ---------------- */
 
   searchBtn.addEventListener('click', doSearch);
@@ -1348,6 +1666,7 @@
   if (libraryToken) loadLibrary(libraryToken, true);
 
   setPlayIcon();
+  updateDownloadButton();
   searchInput.value = 'Matrix';
   doSearch();
 })();
