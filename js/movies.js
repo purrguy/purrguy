@@ -588,9 +588,7 @@
       ? entries.find((e) => e.label.toLowerCase() === prevLabel.toLowerCase())
       : null;
     if (!chosen) {
-      chosen = streamKind === 'dash'
-        ? (entries.find((e) => e.current) || entries.find((e) => e.original === 0) || entries[0])
-        : (entries.find((e) => e.original === 0) || entries[0]);
+      chosen = entries.find((e) => e.original === 0) || entries.find((e) => e.current) || entries[0];
     }
 
     dubSelect.innerHTML = '';
