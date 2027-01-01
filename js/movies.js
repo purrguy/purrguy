@@ -76,7 +76,10 @@
   /* Service worker rewrites interkh media URLs through the source's clean
      /x-en-x/ proxy path (the one its own player uses to avoid ad reels). */
   const swReady = (('serviceWorker' in navigator))
-    ? navigator.serviceWorker.register('/sw-media.js').then(() => navigator.serviceWorker.ready).then((reg) => {
+    ? navigator.serviceWorker.register('/sw-media.js').then(() => Promise.race([
+        navigator.serviceWorker.ready,
+        new Promise((r) => setTimeout(() => r(null), 1800))
+      ])).then((reg) => {
         if (mediaCdnUnix && navigator.serviceWorker.controller) {
           navigator.serviceWorker.controller.postMessage({ type: 'cdn-time', unixTime: mediaCdnUnix });
         }
