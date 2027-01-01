@@ -71,6 +71,33 @@
   let hlsManifestUrl = '';
   let dashLoadSeq = 0;
   let hlsLoadSeq = 0;
+  let mediaCdnUnix = 0;
+
+  /* Service worker rewrites interkh media URLs through the source's clean
+     /x-en-x/ proxy path (the one its own player uses to avoid ad reels). */
+  const swReady = (('serviceWorker' in navigator))
+    ? navigator.serviceWorker.register('/sw-media.js').then(() => navigator.serviceWorker.ready).then((reg) => {
+        if (mediaCdnUnix && navigator.serviceWorker.controller) {
+          navigator.serviceWorker.controller.postMessage({ type: 'cdn-time', unixTime: mediaCdnUnix });
+        }
+        return reg;
+      }).catch(() => null)
+    : Promise.resolve(null);
+
+  function pushCdnTime(unix) {
+    if (!unix) return;
+    mediaCdnUnix = unix;
+    if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
+      navigator.serviceWorker.controller.postMessage({ type: 'cdn-time', unixTime: unix });
+    }
+  }
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (mediaCdnUnix && navigator.serviceWorker.controller) {
+        navigator.serviceWorker.controller.postMessage({ type: 'cdn-time', unixTime: mediaCdnUnix });
+      }
+    });
+  }
 
   let libraryToken = '';
   let library = { items: [] };
@@ -195,6 +222,7 @@
 
   async function playStream(url, startAt) {
     teardownVideo();
+    await swReady;
     const seq = ++hlsLoadSeq;
     currentStream = url;
     streamKind = 'hls';
@@ -281,6 +309,7 @@
      Falls back to HLS when DASH can't start. */
   async function playDashStream(url, startAt, fallbackHlsUrl) {
     teardownVideo();
+    await swReady;
     const seq = ++dashLoadSeq;
     currentStream = url;
     streamKind = 'dash';
@@ -511,6 +540,8 @@
       });
       if (r.ok) {
         const html = await r.text();
+        const um = html.match(/unixTime\s*=\s*(\d+)/);
+        if (um) pushCdnTime(Number(um[1]));
         const audio = parsePageAudio(html);
         const seasons = parseSeasonsFromHtml(html);
         const sections = parsePageSections(html);
@@ -1654,6 +1685,7 @@
     if (dlQualitySel) dlQualitySel.disabled = true;
     setDlStatus('Fetching playlist\u2026');
     let ffmpeg = null;
+    try { await swReady; } catch (e) {}
 
     try {
       const targetH = dlQualitySel ? (parseInt(dlQualitySel.value, 10) || 720) : 720;
