@@ -67,6 +67,10 @@
   let downloading = false;
   let ffmpegInstance = null;
   let ffmpegLoading = null;
+  let dashManifestUrl = '';
+  let hlsManifestUrl = '';
+  let dashLoadSeq = 0;
+  let hlsLoadSeq = 0;
 
   let libraryToken = '';
   let library = { items: [] };
@@ -153,6 +157,16 @@
 
   function teardownVideo() {
     hideSkipButton();
+    dashLoadSeq++;
+    hlsLoadSeq++;
+    if (dashManifestUrl) {
+      try { URL.revokeObjectURL(dashManifestUrl); } catch (e) {}
+      dashManifestUrl = '';
+    }
+    if (hlsManifestUrl) {
+      try { URL.revokeObjectURL(hlsManifestUrl); } catch (e) {}
+      hlsManifestUrl = '';
+    }
     if (hls) {
       hls.destroy();
       hls = null;
@@ -179,13 +193,30 @@
     updateDownloadButton();
   }
 
-  function playStream(url, startAt) {
+  async function playStream(url, startAt) {
     teardownVideo();
+    const seq = ++hlsLoadSeq;
     currentStream = url;
     streamKind = 'hls';
     pendingResume = Math.max(0, Number(startAt) || 0);
     resetDubOptions();
     updateDownloadButton();
+
+    let sourceUrl = url;
+    if (window.Hls && window.Hls.isSupported()) {
+      try {
+        const clean = await makeCleanHlsUrl(url);
+        if (seq !== hlsLoadSeq) {
+          if (clean && clean.startsWith('blob:')) URL.revokeObjectURL(clean);
+          return;
+        }
+        if (clean && clean.startsWith('blob:')) {
+          hlsManifestUrl = clean;
+          sourceUrl = clean;
+        }
+      } catch (e) {}
+      if (seq !== hlsLoadSeq) return;
+    }
 
     let ready = false;
     const applyResume = () => {
@@ -228,7 +259,7 @@
         }
         showPlaybackError('The video stream stopped responding.');
       });
-      hls.loadSource(url);
+      hls.loadSource(sourceUrl);
       hls.attachMedia(video);
     } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
       video.src = url;
@@ -248,13 +279,28 @@
   /* DASH (VP9/Opus WebM) comes from a separate pipeline than HLS TS, so the
      source's video-track ad replacement on HLS segments doesn't hit it.
      Falls back to HLS when DASH can't start. */
-  function playDashStream(url, startAt, fallbackHlsUrl) {
+  async function playDashStream(url, startAt, fallbackHlsUrl) {
     teardownVideo();
+    const seq = ++dashLoadSeq;
     currentStream = url;
     streamKind = 'dash';
     pendingResume = Math.max(0, Number(startAt) || 0);
     resetDubOptions();
     updateDownloadButton();
+
+    let sourceUrl = url;
+    try {
+      const clean = await makeCleanDashUrl(url);
+      if (seq !== dashLoadSeq) {
+        if (clean && clean.startsWith('blob:')) URL.revokeObjectURL(clean);
+        return;
+      }
+      if (clean && clean.startsWith('blob:')) {
+        dashManifestUrl = clean;
+        sourceUrl = clean;
+      }
+    } catch (e) {}
+    if (seq !== dashLoadSeq) return;
 
     let ready = false;
     let failed = false;
@@ -299,7 +345,7 @@
         if (dashPlayer !== player || failed) return;
         if (!ready) fallback();
       });
-      player.initialize(video, url, false);
+      player.initialize(video, sourceUrl, false);
     } catch (e) {
       fallback();
     }
@@ -1423,6 +1469,70 @@
     return r.text();
   }
 
+  function isXbcHost(url) {
+    try { return new URL(url).hostname.toLowerCase() === 'x-bc.interkh.com'; } catch (e) { return false; }
+  }
+
+  /* interkh serves intermittent Lift-app ad reels from some CDN edges (while the
+     separate audio track keeps playing the episode). The x-bc failover edge has
+     stayed clean, so pin DASH/HLS manifests to the x-bc BaseURL / variants. */
+  async function makeCleanDashUrl(url) {
+    try {
+      const r = await fetch(url, { cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer' });
+      if (!r.ok) return url;
+      let text = await r.text();
+      const bases = [];
+      const re = /<BaseURL>([^<]+)<\/BaseURL>/g;
+      let m;
+      while ((m = re.exec(text))) bases.push(m[1].trim());
+      if (!bases.length) return url;
+      const clean = bases.find((b) => isXbcHost(b));
+      if (!clean) return url;
+      text = text.replace(/\s*<BaseURL>[^<]+<\/BaseURL>/g, '');
+      text = text.replace(/(<MPD\b[^>]*>)/i, '$1\n  <BaseURL>' + clean + '</BaseURL>');
+      return URL.createObjectURL(new Blob([text], { type: 'application/dash+xml' }));
+    } catch (e) {
+      return url;
+    }
+  }
+
+  async function makeCleanHlsUrl(url) {
+    try {
+      const r = await fetch(url, { cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer' });
+      if (!r.ok) return url;
+      const text = await r.text();
+      if (!/#EXT-X-STREAM-INF/.test(text)) return url;
+      const parsed = parseMasterPlaylist(text, url);
+      const cleanVariants = parsed.variants.filter((v) => isXbcHost(v.url));
+      if (!cleanVariants.length) return url;
+      const groups = new Set(cleanVariants.map((v) => v.attrs.AUDIO).filter(Boolean));
+      const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+      const out = ['#EXTM3U', '#EXT-X-VERSION:3'];
+      for (const line of lines) {
+        if (line.startsWith('#EXT-X-MEDIA:') && /TYPE=AUDIO/.test(line)) {
+          const a = parseAttrList(line.slice(line.indexOf(':') + 1));
+          if (a.URI && !isXbcHost(new URL(a.URI, url).href)) continue;
+          if (groups.size && !groups.has(a['GROUP-ID'] || '')) continue;
+          out.push(line);
+        }
+      }
+      for (let i = 0; i < lines.length; i++) {
+        if (!lines[i].startsWith('#EXT-X-STREAM-INF:')) continue;
+        let j = i + 1;
+        while (j < lines.length && lines[j].startsWith('#')) j++;
+        if (j >= lines.length) continue;
+        const uri = new URL(lines[j], url).href;
+        if (!isXbcHost(uri)) continue;
+        out.push(lines[i]);
+        out.push(uri);
+      }
+      if (out.length <= 2) return url;
+      return URL.createObjectURL(new Blob([out.join('\n') + '\n'], { type: 'application/vnd.apple.mpegurl' }));
+    } catch (e) {
+      return url;
+    }
+  }
+
   function parseAttrList(str) {
     const out = {};
     const re = /([A-Z0-9-]+)=("[^"]*"|[^,]*)/g;
@@ -1553,13 +1663,20 @@
       let audioUrl = '';
 
       if (master.variants.length) {
-        const audio0 = master.variants.filter((v) => v.attrs.AUDIO === 'audio0');
-        const pool = audio0.length ? audio0 : master.variants;
-        const variant = pickVariant(pool, targetH) || master.variants[0];
+        const xbc = master.variants.filter((v) => isXbcHost(v.url));
+        let pool;
+        if (xbc.length) {
+          pool = xbc;
+        } else {
+          const audio0 = master.variants.filter((v) => v.attrs.AUDIO === 'audio0');
+          pool = audio0.length ? audio0 : master.variants;
+        }
+        const variant = pickVariant(pool, targetH) || pool[0] || master.variants[0];
         videoUrl = variant.url;
         const group = variant.attrs.AUDIO || '';
         if (group && master.audios.length) {
-          const groupAudios = master.audios.filter((a) => a.group === group);
+          let groupAudios = master.audios.filter((a) => a.group === group);
+          if (xbc.length) groupAudios = groupAudios.filter((a) => isXbcHost(a.url));
           if (groupAudios.length) {
             const names = currentAudio && Array.isArray(currentAudio.names) ? currentAudio.names : [];
             let idx = 0;
